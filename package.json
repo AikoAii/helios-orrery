@@ -7,8 +7,9 @@
     "dev": "vite --port=3000 --host=0.0.0.0",
     "build": "vite build",
     "preview": "vite preview",
-    "clean": "rm -rf dist",
-    "lint": "tsc --noEmit"
+    "clean": "node -e \"import('node:fs').then(fs => fs.rmSync('dist', { recursive: true, force: true }))\"",
+    "lint": "tsc --noEmit",
+    "test": "tsx --test src/simulation/orbitalMath.test.ts"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",

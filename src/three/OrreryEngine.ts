@@ -190,6 +190,7 @@ export class OrreryEngine {
   private starFieldGroup: THREE.Group;
   private systemGroup: THREE.Group;
   private orreryFrameGroup: THREE.Group;
+  private envTarget: THREE.WebGLRenderTarget | null = null;
   private hzMesh: THREE.Mesh | null = null;
   private starMaterial: THREE.ShaderMaterial | null = null;
   private starLight: THREE.PointLight;
@@ -275,8 +276,8 @@ export class OrreryEngine {
 
     // Studio environment reflection for metallic brass orrery rings & specular highlights
     const pmremGenerator = new THREE.PMREMGenerator(this.renderer);
-    const envTarget = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
-    this.scene.environment = envTarget.texture;
+    this.envTarget = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
+    this.scene.environment = this.envTarget.texture;
     pmremGenerator.dispose();
 
     this.camera = new THREE.PerspectiveCamera(44, width / height, 0.2, 1600);
@@ -1226,6 +1227,22 @@ export class OrreryEngine {
     dom.removeEventListener('webglcontextrestored', this.onContextRestored);
 
     this.clearCurrentSystem();
+    this.starFieldGroup.traverse((obj) => {
+      if (obj instanceof THREE.Points || obj instanceof THREE.Mesh) {
+        obj.geometry.dispose();
+        if (Array.isArray(obj.material)) {
+          for (const mat of obj.material) mat.dispose();
+        } else {
+          obj.material.dispose();
+        }
+      }
+    });
+    this.starFieldGroup.clear();
+    if (this.envTarget) {
+      this.envTarget.dispose();
+      this.envTarget = null;
+    }
+    this.scene.environment = null;
     this.controls.dispose();
     this.renderer.dispose();
     if (dom.parentElement === this.container) {
