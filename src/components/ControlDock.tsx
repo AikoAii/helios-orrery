@@ -1,3 +1,4 @@
+import { memo, type RefObject } from 'react';
 import {
   Play,
   Pause,
@@ -34,9 +35,10 @@ interface ControlDockProps {
   onToggleOrbits: () => void;
   onToggleLabels: () => void;
   onToggleHabitableZone: () => void;
+  dockContainerRef?: RefObject<HTMLDivElement | null>;
 }
 
-export function ControlDock({
+export const ControlDock = memo(function ControlDock({
   systems,
   activeSystem,
   selectedBodyId,
@@ -57,6 +59,7 @@ export function ControlDock({
   onToggleOrbits,
   onToggleLabels,
   onToggleHabitableZone,
+  dockContainerRef,
 }: ControlDockProps) {
   const { t, formatFixed, formatTimeScale } = useI18n();
   // Exponential slider mapping so low speeds and high speeds both feel smooth
@@ -79,7 +82,10 @@ export function ControlDock({
   const effectiveDisplay = isPlaying ? timeScale : 0;
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-3 md:bottom-4 z-20 flex flex-col items-center px-3">
+    <div
+      ref={dockContainerRef}
+      className="pointer-events-none fixed inset-x-0 bottom-3 md:bottom-4 z-20 flex flex-col items-center px-3"
+    >
       {/* Attached collapse / expand tab */}
       <button
         type="button"
@@ -332,4 +338,4 @@ export function ControlDock({
       </div>
     </div>
   );
-}
+});

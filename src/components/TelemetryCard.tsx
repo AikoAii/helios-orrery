@@ -1,17 +1,26 @@
-import { X, Compass, ArrowLeft, ArrowRight } from 'lucide-react';
+import { useState } from 'react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  ChevronDown,
+  ChevronUp,
+  ExternalLink,
+  X,
+} from 'lucide-react';
 import { useI18n } from '../i18n';
-import { computeHabitableZoneAU } from '../simulation/orbitalMath';
+import { computeHabitableZoneComparison } from '../simulation/orbitalMath';
+import { useTelemetrySnapshot } from '../state/telemetryStore';
 import type {
   HabitabilityStatus,
-  LiveTelemetrySnapshot,
   PlanetDefinition,
   StarSystemDefinition,
 } from '../types/orrery';
+import { ExploreTab } from './telemetry/ExploreTab';
+import { ScienceTab } from './telemetry/ScienceTab';
 
 interface TelemetryCardProps {
   system: StarSystemDefinition;
   selectedBodyId: string;
-  telemetry: LiveTelemetrySnapshot;
   onClose: () => void;
   onCycleBody: (dir: -1 | 1) => void;
 }
@@ -36,9 +45,9 @@ function MetricCell({
   sub?: string;
 }) {
   return (
-    <div className="py-2">
+    <div className="py-1.5">
       <div className="text-[11px] text-slate-400 leading-tight">{label}</div>
-      <div className="mt-0.5 flex items-baseline gap-1 font-mono tabular-nums text-[15px] font-medium text-slate-100">
+      <div className="mt-0.5 flex items-baseline gap-1 font-mono tabular-nums text-[14px] font-medium text-slate-100">
         <span>{value}</span>
         {unit && <span className="text-[11px] text-slate-400 font-normal">{unit}</span>}
       </div>
@@ -51,14 +60,21 @@ function MetricCell({
   );
 }
 
+/**
+ * Isolated TelemetryCard subscribing directly to telemetryStore so ControlDock
+ * and App do not re-render on every ~130 ms orbital snapshot tick.
+ */
 export function TelemetryCard({
   system,
   selectedBodyId,
-  telemetry,
   onClose,
   onCycleBody,
 }: TelemetryCardProps) {
-  const { t, formatNumber, formatFixed, formatSignedFixed } = useI18n();
+  const { t, formatNumber, formatFixed } = useI18n();
+  const telemetry = useTelemetrySnapshot();
+  const [activeTab, setActiveTab] = useState<'explore' | 'science'>('explore');
+  const [drawerExpanded, setDrawerExpanded] = useState(false);
+
   const isStar = selectedBodyId === system.star.id;
   const planet: PlanetDefinition | undefined = isStar
     ? undefined
@@ -66,11 +82,15 @@ export function TelemetryCard({
 
   const systemText = t.catalog.systems[system.id];
 
+  // Shared responsive wrapper: desktop right card vs mobile bottom-sheet drawer
+  const cardClasses = `pointer-events-auto w-full md:w-[324px] rounded-t-xl md:rounded-lg border border-slate-700/80 orrery-panel text-slate-100 flex flex-col overflow-hidden transition-[max-height] duration-200 ${
+    drawerExpanded ? 'max-h-[68vh] md:max-h-[calc(100vh-200px)]' : 'max-h-[34vh] md:max-h-[calc(100vh-200px)]'
+  }`;
+
   if (isStar) {
-    const hz = computeHabitableZoneAU(
+    const hz = computeHabitableZoneComparison(
       system.star.luminositySolar,
       system.star.temperatureK,
-      'conservative',
     );
     const starText = t.catalog.stars[system.star.id];
     const starName = starText?.name ?? system.star.name;
@@ -78,11 +98,11 @@ export function TelemetryCard({
       <aside
         aria-label={t.telemetry.cardAria}
         data-testid="telemetry-card"
-        className="pointer-events-auto w-full sm:w-[308px] max-h-[38vh] sm:max-h-[calc(100vh-220px)] overflow-y-auto orrery-scroll rounded-lg border border-slate-700/80 orrery-panel text-slate-100"
+        className={cardClasses}
       >
-        <div className="flex items-start justify-between gap-2 px-4 pt-3 pb-2 border-b border-slate-800/90">
+        <div className="flex items-start justify-between gap-2 px-4 pt-3 pb-2 border-b border-slate-800/90 shrink-0">
           <div className="min-w-0">
-            <h2 className="font-display text-lg font-semibold tracking-tight text-slate-50 truncate">
+            <h2 className="font-display text-lg font-semibold tracking-tight text-slate-50 truncate leading-tight">
               {starName}
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">
@@ -90,7 +110,16 @@ export function TelemetryCard({
               {systemText?.distanceLabel ?? system.distanceLabel}
             </p>
           </div>
-          <div className="flex items-center gap-1 shrink-0">
+          <div className="flex items-center gap-0.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setDrawerExpanded((v) => !v)}
+              aria-expanded={drawerExpanded}
+              aria-label={drawerExpanded ? t.telemetry.collapseDrawer : t.telemetry.expandDrawer}
+              className="md:hidden p-1.5 rounded text-slate-400 hover:text-slate-100 hover:bg-slate-800/80 transition-colors cursor-pointer"
+            >
+              {drawerExpanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
+            </button>
             <button
               type="button"
               onClick={() => onCycleBody(-1)}
@@ -118,61 +147,90 @@ export function TelemetryCard({
           </div>
         </div>
 
-        <div className="px-4 py-2 grid grid-cols-2 gap-x-4 border-b border-slate-800/80">
-          <MetricCell
-            label={t.telemetry.stellarMass}
-            value={formatFixed(system.star.massSolar, 3)}
-            unit={t.telemetry.units.solarMass}
-          />
-          <MetricCell
-            label={t.telemetry.radius}
-            value={formatFixed(system.star.radiusSolar, 3)}
-            unit={t.telemetry.units.solarRadius}
-          />
-          <MetricCell
-            label={t.telemetry.luminosity}
-            value={formatFixed(
-              system.star.luminositySolar,
-              system.star.luminositySolar < 0.01 ? 5 : 3,
-            )}
-            unit={t.telemetry.units.solarLuminosity}
-          />
-          <MetricCell
-            label={t.telemetry.effectiveTemp}
-            value={formatNumber(system.star.temperatureK)}
-            unit={t.telemetry.units.kelvin}
-          />
-          <MetricCell
-            label={t.telemetry.hzInnerEdge}
-            value={formatFixed(hz.innerAU, hz.innerAU < 0.1 ? 4 : 2)}
-            unit={t.telemetry.units.au}
-            sub={`${t.telemetry.hzModelLabel} · ${t.telemetry.hzMode[hz.mode]}`}
-          />
-          <MetricCell
-            label={t.telemetry.hzOuterEdge}
-            value={formatFixed(hz.outerAU, hz.outerAU < 0.1 ? 4 : 2)}
-            unit={t.telemetry.units.au}
-          />
-        </div>
+        <div className="overflow-y-auto orrery-scroll flex-1">
+          <div className="px-4 py-2 grid grid-cols-2 gap-x-4 border-b border-slate-800/80">
+            <MetricCell
+              label={t.telemetry.stellarMass}
+              value={formatFixed(system.star.massSolar, 3)}
+              unit={t.telemetry.units.solarMass}
+            />
+            <MetricCell
+              label={t.telemetry.radius}
+              value={formatFixed(system.star.radiusSolar, 3)}
+              unit={t.telemetry.units.solarRadius}
+            />
+            <MetricCell
+              label={t.telemetry.luminosity}
+              value={formatFixed(
+                system.star.luminositySolar,
+                system.star.luminositySolar < 0.01 ? 5 : 3,
+              )}
+              unit={t.telemetry.units.solarLuminosity}
+            />
+            <MetricCell
+              label={t.telemetry.effectiveTemp}
+              value={formatNumber(system.star.temperatureK)}
+              unit={t.telemetry.units.kelvin}
+            />
+            <MetricCell
+              label={t.telemetry.hzInnerEdge}
+              value={formatFixed(
+                hz.conservative.innerAU,
+                hz.conservative.innerAU < 0.1 ? 4 : 2,
+              )}
+              unit={t.telemetry.units.au}
+              sub={`${t.telemetry.hzModelLabel} · ${t.telemetry.hzMode.conservative}`}
+            />
+            <MetricCell
+              label={t.telemetry.hzOuterEdge}
+              value={formatFixed(
+                hz.conservative.outerAU,
+                hz.conservative.outerAU < 0.1 ? 4 : 2,
+              )}
+              unit={t.telemetry.units.au}
+              sub={`${t.telemetry.hzMode.optimistic}: ${formatFixed(
+                hz.optimistic.innerAU,
+                hz.optimistic.innerAU < 0.1 ? 4 : 2,
+              )}–${formatFixed(hz.optimistic.outerAU, hz.optimistic.outerAU < 0.1 ? 4 : 2)}`}
+            />
+          </div>
 
-        <div className="px-4 py-3 space-y-2 text-xs leading-relaxed text-slate-300">
-          <p>{starText?.summary ?? system.star.summary}</p>
-          {hz.wasClamped && (
-            <p className="text-[11px] text-amber-300/90 leading-snug">
-              {t.telemetry.hzClampedNote}
+          <div className="px-4 py-3 space-y-2.5 text-xs leading-relaxed text-slate-300">
+            <p>{starText?.summary ?? system.star.summary}</p>
+            {hz.wasClamped && (
+              <p className="text-[11px] text-amber-300 leading-snug">
+                {t.telemetry.hzClampedNote}
+              </p>
+            )}
+            <p className="text-slate-400">
+              {t.telemetry.constellation}:{' '}
+              <span className="text-slate-200">
+                {systemText?.constellation ?? system.constellation}
+              </span>{' '}
+              ·{' '}
+              <span className="font-mono tabular-nums text-slate-200">
+                {formatNumber(system.planets.length)}
+              </span>{' '}
+              {t.telemetry.modeledPlanets}
             </p>
-          )}
-          <p className="text-slate-400">
-            {t.telemetry.constellation}:{' '}
-            <span className="text-slate-200">
-              {systemText?.constellation ?? system.constellation}
-            </span>{' '}
-            ·{' '}
-            <span className="font-mono tabular-nums text-slate-200">
-              {formatNumber(system.planets.length)}
-            </span>{' '}
-            {t.telemetry.modeledPlanets}
-          </p>
+            <div className="pt-2 border-t border-slate-800/80 space-y-1">
+              <div className="text-[11px] font-semibold text-slate-200">
+                {t.telemetry.sourcesTitle}
+              </div>
+              {system.star.sources.map((src) => (
+                <a
+                  key={src.sourceUrl}
+                  href={src.sourceUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-1 text-[11px] text-sky-300 hover:text-sky-200"
+                >
+                  <span className="truncate">{src.sourceName}</span>
+                  <ExternalLink className="w-3 h-3 shrink-0" />
+                </a>
+              ))}
+            </div>
+          </div>
         </div>
       </aside>
     );
@@ -182,48 +240,36 @@ export function TelemetryCard({
 
   const planetText = t.catalog.planets[planet.id];
   const planetName = planetText?.name ?? planet.name;
-  const periodDays = planet.orbit.orbitalPeriodDays;
-  const period =
-    periodDays >= 730
-      ? { value: formatFixed(periodDays / 365.25, 2), unit: t.telemetry.units.yr }
-      : {
-          value: formatFixed(periodDays, periodDays < 20 ? 2 : 1),
-          unit: t.telemetry.units.days,
-        };
   const hzLabel = t.telemetry.habitability[planet.habitability];
   const hzColor = HABITABILITY_COLOR[planet.habitability];
-  const tempC = Math.round(planet.temperatureK - 273.15);
-
-  const lightSub =
-    telemetry.lightTimeMinutes < 1
-      ? `${formatFixed(telemetry.lightTimeMinutes * 60, 1)} ${t.telemetry.units.lightSec}`
-      : `${formatFixed(telemetry.lightTimeMinutes, 1)} ${t.telemetry.units.lightMin}`;
 
   return (
     <aside
       aria-label={t.telemetry.planetCardAria(planetName)}
       data-testid="telemetry-card"
-      className="pointer-events-auto w-full sm:w-[312px] max-h-[38vh] sm:max-h-[calc(100vh-220px)] overflow-y-auto orrery-scroll rounded-lg border border-slate-700/80 orrery-panel text-slate-100"
+      className={cardClasses}
     >
-      <div className="flex items-start justify-between gap-2 px-4 pt-3 pb-2 border-b border-slate-800/90">
+      {/* Header */}
+      <div className="flex items-start justify-between gap-2 px-4 pt-3 pb-2 border-b border-slate-800/90 shrink-0">
         <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <h2 className="font-display text-lg font-semibold tracking-tight text-slate-50 truncate">
-              {planetName}
-            </h2>
-          </div>
+          <h2 className="font-display text-lg font-semibold tracking-tight text-slate-50 truncate leading-tight">
+            {planetName}
+          </h2>
           <p className="text-xs text-slate-400 mt-0.5 leading-snug">
             {planetText?.classification ?? planet.classification} ·{' '}
             <span className={hzColor}>{hzLabel}</span>
-            {planet.status !== 'confirmed' && (
-              <>
-                {' '}
-                · <span className="text-amber-300">{t.telemetry.status[planet.status]}</span>
-              </>
-            )}
           </p>
         </div>
         <div className="flex items-center gap-0.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setDrawerExpanded((v) => !v)}
+            aria-expanded={drawerExpanded}
+            aria-label={drawerExpanded ? t.telemetry.collapseDrawer : t.telemetry.expandDrawer}
+            className="md:hidden p-1.5 rounded text-slate-400 hover:text-slate-100 hover:bg-slate-800/80 transition-colors cursor-pointer"
+          >
+            {drawerExpanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
+          </button>
           <button
             type="button"
             onClick={() => onCycleBody(-1)}
@@ -251,96 +297,60 @@ export function TelemetryCard({
         </div>
       </div>
 
-      {/* Live Keplerian readout */}
-      <div className="px-4 py-2 grid grid-cols-2 gap-x-4 border-b border-slate-800/80">
+      {/* Compact live readout strip */}
+      <div className="px-4 py-1.5 grid grid-cols-2 gap-x-4 border-b border-slate-800/80 bg-[#070b14] shrink-0">
         <MetricCell
           label={t.telemetry.radialDistance}
           value={formatFixed(telemetry.distanceAU, telemetry.distanceAU < 0.1 ? 4 : 3)}
           unit={t.telemetry.units.au}
-          sub={lightSub}
         />
         <MetricCell
           label={t.telemetry.orbitalSpeed}
           value={formatFixed(telemetry.velocityKmS, 2)}
           unit={t.telemetry.units.kmS}
-          sub={`ν = ${formatFixed(telemetry.trueAnomalyDeg, 1)}${t.telemetry.units.deg}`}
         />
       </div>
 
-      {/* Orbital phase bar */}
-      <div className="px-4 py-2.5 border-b border-slate-800/80">
-        <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1.5">
-          <span>{t.telemetry.orbitalPhase}</span>
-          <span className="font-mono tabular-nums text-slate-200">
-            {formatFixed(telemetry.phasePct, 1)}%
-          </span>
-        </div>
-        <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
-          <div
-            className="h-full rounded-full bg-[#e2b866] transition-[width] duration-150"
-            style={{ width: `${Math.max(2, Math.min(100, telemetry.phasePct))}%` }}
-          />
-        </div>
-        <div className="flex items-center justify-between text-[10px] font-mono tabular-nums text-slate-400 mt-1.5">
-          <span>
-            q {formatFixed(telemetry.perihelionAU, telemetry.perihelionAU < 0.1 ? 4 : 3)}{' '}
-            {t.telemetry.units.au}
-          </span>
-          <span>
-            Q {formatFixed(telemetry.aphelionAU, telemetry.aphelionAU < 0.1 ? 4 : 3)}{' '}
-            {t.telemetry.units.au}
-          </span>
-        </div>
+      {/* Tab bar: Explore | Science */}
+      <div
+        role="tablist"
+        aria-label={planetName}
+        className="grid grid-cols-2 border-b border-slate-800/90 shrink-0"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'explore'}
+          onClick={() => setActiveTab('explore')}
+          className={`py-2 text-xs font-semibold tracking-wide transition-colors cursor-pointer border-b-2 ${
+            activeTab === 'explore'
+              ? 'border-[#e2b866] text-[#f3cf80]'
+              : 'border-transparent text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          {t.telemetry.tabs.explore}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'science'}
+          onClick={() => setActiveTab('science')}
+          className={`py-2 text-xs font-semibold tracking-wide transition-colors cursor-pointer border-b-2 ${
+            activeTab === 'science'
+              ? 'border-[#e2b866] text-[#f3cf80]'
+              : 'border-transparent text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          {t.telemetry.tabs.science}
+        </button>
       </div>
 
-      {/* Orbital elements & physical properties */}
-      <div className="px-4 py-2 grid grid-cols-2 gap-x-4 border-b border-slate-800/80">
-        <MetricCell
-          label={t.telemetry.semiMajorAxis}
-          value={formatFixed(
-            planet.orbit.semiMajorAxisAU,
-            planet.orbit.semiMajorAxisAU < 0.1 ? 4 : 3,
-          )}
-          unit={t.telemetry.units.au}
-        />
-        <MetricCell
-          label={t.telemetry.eccentricity}
-          value={formatFixed(planet.orbit.eccentricity, 4)}
-        />
-        <MetricCell label={t.telemetry.orbitalPeriod} value={period.value} unit={period.unit} />
-        <MetricCell
-          label={t.telemetry.inclination}
-          value={formatFixed(planet.orbit.inclinationDeg, 2)}
-          unit={t.telemetry.units.deg}
-        />
-        <MetricCell
-          label={t.telemetry.radiusMass}
-          value={formatFixed(planet.radiusEarth, 2)}
-          unit={t.telemetry.units.earthRadius}
-          sub={`${formatFixed(planet.massEarth, planet.massEarth < 1 ? 3 : 2)} ${t.telemetry.units.earthMass}${planet.massStatus === 'estimated' ? ` (${t.telemetry.massEstimated})` : ''}`}
-        />
-        <MetricCell
-          label={t.telemetry.equilibriumTemp}
-          value={formatNumber(planet.temperatureK)}
-          unit={t.telemetry.units.kelvin}
-          sub={`${formatSignedFixed(tempC, 0)} ${t.telemetry.units.celsius} · ${t.telemetry.tiltLabel} ${formatFixed(planet.axialTiltDeg, 1)}${t.telemetry.units.deg}`}
-        />
-      </div>
-
-      {/* Summary & moons */}
-      <div className="px-4 py-3 space-y-2 text-xs leading-relaxed text-slate-300">
-        <p>{planetText?.summary ?? planet.summary}</p>
-        <div className="text-[11px] text-slate-400">
-          {planetText?.discovery ?? planet.discovery} · {planetText?.notable ?? planet.notable}
-        </div>
-        {planet.moons.length > 0 && (
-          <div className="pt-1 border-t border-slate-800/80 text-[11px] text-slate-400">
-            <span className="inline-flex items-center gap-1 text-slate-300 mr-1.5">
-              <Compass className="w-3 h-3" />
-              {t.telemetry.modeledMoons}:
-            </span>
-            {planet.moons.map((m) => t.catalog.moons[m.id]?.name ?? m.name).join(', ')}
-          </div>
+      {/* Scrollable active tab body */}
+      <div className="overflow-y-auto orrery-scroll flex-1">
+        {activeTab === 'explore' ? (
+          <ExploreTab system={system} planet={planet} telemetry={telemetry} />
+        ) : (
+          <ScienceTab system={system} planet={planet} telemetry={telemetry} />
         )}
       </div>
     </aside>

@@ -1,28 +1,60 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Search, X } from 'lucide-react';
+import { CommandPalette } from './components/CommandPalette';
 import { ControlDock } from './components/ControlDock';
+import { EpochReadout } from './components/EpochReadout';
+import { LabelOverlay } from './components/LabelOverlay';
+import { SettingsPopover } from './components/SettingsPopover';
 import { TelemetryCard } from './components/TelemetryCard';
 import { getStarSystemById, STAR_SYSTEMS } from './data/starSystems';
 import { useI18n } from './i18n';
-import { formatEpochDate } from './simulation/orbitalMath';
-import { OrreryEngine } from './three/OrreryEngine';
-import type { LiveTelemetrySnapshot } from './types/orrery';
-
-interface LabelItem {
-  id: string;
-  name: string;
-  isStar?: boolean;
-}
+import { telemetryStore } from './state/telemetryStore';
+import { OrreryEngine, type LabelDescriptor } from './three/OrreryEngine';
+import type { Rect } from './utils/labelLayout';
+import type { SearchCatalogItem } from './utils/searchCatalog';
 
 const INITIAL_SYSTEM = STAR_SYSTEMS[0];
+const REDUCE_MOTION_KEY = 'helios-orrery:reduce-motion';
+const HINT_DISMISSED_KEY = 'helios-orrery:hint-dismissed';
+
+function readInitialReduceMotion(): boolean {
+  try {
+    const stored = window.localStorage.getItem(REDUCE_MOTION_KEY);
+    if (stored === 'true') return true;
+    if (stored === 'false') return false;
+    return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+  } catch {
+    return false;
+  }
+}
+
+function readInitialHintDismissed(): boolean {
+  try {
+    return window.localStorage.getItem(HINT_DISMISSED_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+function toRect(el: HTMLElement | null): Rect | null {
+  if (!el) return null;
+  const r = el.getBoundingClientRect();
+  if (r.width <= 0 || r.height <= 0) return null;
+  return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+}
 
 export default function App() {
-  const { locale, setLocale, t, formatEpochDate: formatLocaleDate } = useI18n();
+  const { t } = useI18n();
   const mountRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<OrreryEngine | null>(null);
+  const headerRef = useRef<HTMLElement | null>(null);
+  const topRightRef = useRef<HTMLDivElement | null>(null);
+  const telemetryRef = useRef<HTMLDivElement | null>(null);
+  const dockRef = useRef<HTMLDivElement | null>(null);
 
   const [systemId, setSystemId] = useState(INITIAL_SYSTEM.id);
   const [selectedBodyId, setSelectedBodyId] = useState<string | null>(null);
-  const [labels, setLabels] = useState<LabelItem[]>([]);
+  const [labels, setLabels] = useState<LabelDescriptor[]>([]);
   const [isPlaying, setIsPlaying] = useState(true);
   const [timeScale, setTimeScale] = useState(INITIAL_SYSTEM.defaultTimeScale);
   const [isReversed, setIsReversed] = useState(false);
@@ -31,57 +63,153 @@ export default function App() {
   const [showHabitableZone, setShowHabitableZone] = useState(true);
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [contextLost, setContextLost] = useState(false);
-  const [telemetry, setTelemetry] = useState<LiveTelemetrySnapshot>({
-    epochDays: 0,
-    epochDateLabel: formatEpochDate(0),
-    bodyId: INITIAL_SYSTEM.star.id,
-    distanceAU: 0,
-    velocityKmS: 0,
-    trueAnomalyDeg: 0,
-    phasePct: 0,
-    perihelionAU: 0,
-    aphelionAU: 0,
-    lightTimeMinutes: 0,
-  });
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [reduceMotion, setReduceMotion] = useState<boolean>(readInitialReduceMotion);
+  const [hintDismissed, setHintDismissed] = useState<boolean>(readInitialHintDismissed);
 
   const activeSystem = getStarSystemById(systemId);
 
   // Store refs for keyboard shortcuts so listeners don't tear down WebGL
-  const stateRef = useRef({ activeSystem, selectedBodyId, isPlaying });
-  stateRef.current = { activeSystem, selectedBodyId, isPlaying };
+  const stateRef = useRef({ activeSystem, selectedBodyId, isPlaying, paletteOpen });
+  stateRef.current = { activeSystem, selectedBodyId, isPlaying, paletteOpen };
 
-  // Mount Three.js engine once (never tear down on UI state changes)
+  const dismissHint = useCallback(() => {
+    setHintDismissed((prev) => {
+      if (prev) return prev;
+      try {
+        window.localStorage.setItem(HINT_DISMISSED_KEY, 'true');
+      } catch {
+        // Ignore storage errors in restricted contexts
+      }
+      return true;
+    });
+  }, []);
+
+  // Measure UI chrome rects once per layout change (never per animation frame)
+  const syncSafeObstacles = useCallback(() => {
+    const engine = engineRef.current;
+    if (!engine) return;
+    const obstacles: Rect[] = [];
+    for (const el of [
+      headerRef.current,
+      topRightRef.current,
+      telemetryRef.current,
+      dockRef.current,
+    ]) {
+      const rect = toRect(el);
+      if (rect) obstacles.push(rect);
+    }
+    engine.setSafeObstacles(obstacles);
+  }, []);
+
+  // Mount Three.js engine once; telemetry ticks write to external store (zero App/ControlDock re-renders)
   useEffect(() => {
     const container = mountRef.current;
     if (!container) return;
 
     const engine = new OrreryEngine(container, INITIAL_SYSTEM, {
-      onSelectBody: (bodyId) => setSelectedBodyId(bodyId),
-      onTelemetryUpdate: (snapshot) => setTelemetry(snapshot),
+      onSelectBody: (bodyId) => {
+        setSelectedBodyId(bodyId);
+        if (bodyId) dismissHint();
+      },
+      onTelemetryUpdate: (snapshot) => {
+        telemetryStore.setSnapshot(snapshot);
+      },
       onContextLost: (lost) => setContextLost(lost),
       onLabelsReady: (nextLabels) => setLabels(nextLabels),
     });
 
+    engine.setReduceMotion(readInitialReduceMotion());
     engineRef.current = engine;
+    syncSafeObstacles();
+
     return () => {
       engine.dispose();
       engineRef.current = null;
     };
+  }, [dismissHint, syncSafeObstacles]);
+
+  // Sync reduceMotion preference to engine & localStorage
+  useEffect(() => {
+    engineRef.current?.setReduceMotion(reduceMotion);
+    try {
+      window.localStorage.setItem(REDUCE_MOTION_KEY, String(reduceMotion));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [reduceMotion]);
+
+  // Keep label safe-area obstacles synced on resize and chrome changes
+  useEffect(() => {
+    const raf = requestAnimationFrame(syncSafeObstacles);
+    const onResize = () => {
+      syncSafeObstacles();
+      engineRef.current?.refreshLabelSizes();
+    };
+    window.addEventListener('resize', onResize);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('resize', onResize);
+    };
+  }, [selectedBodyId, dockCollapsed, systemId, hintDismissed, syncSafeObstacles]);
+
+  // Dismiss first-time onboarding hint after first pointer interaction on the scene
+  useEffect(() => {
+    if (hintDismissed) return;
+    const onFirstInteract = () => dismissHint();
+    const mount = mountRef.current;
+    mount?.addEventListener('pointerdown', onFirstInteract, { once: true });
+    return () => mount?.removeEventListener('pointerdown', onFirstInteract);
+  }, [hintDismissed, dismissHint]);
+
+  const handleSelectSystem = useCallback(
+    (nextId: string) => {
+      dismissHint();
+      const nextSystem = getStarSystemById(nextId);
+      setSystemId(nextSystem.id);
+      setSelectedBodyId(null);
+      setIsReversed(false);
+      setTimeScale(nextSystem.defaultTimeScale);
+      setIsPlaying(true);
+      engineRef.current?.setPlaying(true);
+      engineRef.current?.loadSystem(nextSystem, true);
+    },
+    [dismissHint],
+  );
+
+  const handleFocusBody = useCallback(
+    (bodyId: string | null) => {
+      if (bodyId) dismissHint();
+      engineRef.current?.focusBody(bodyId);
+    },
+    [dismissHint],
+  );
+
+  const handleCloseTelemetry = useCallback(() => {
+    engineRef.current?.focusBody(null);
   }, []);
 
-  const handleSelectSystem = useCallback((nextId: string) => {
-    const nextSystem = getStarSystemById(nextId);
-    setSystemId(nextSystem.id);
-    setSelectedBodyId(null);
-    setIsReversed(false);
-    setTimeScale(nextSystem.defaultTimeScale);
-    setIsPlaying(true);
-    engineRef.current?.setPlaying(true);
-    engineRef.current?.loadSystem(nextSystem, true);
-  }, []);
+  const handleSelectSearchResult = useCallback(
+    (item: SearchCatalogItem) => {
+      dismissHint();
+      const engine = engineRef.current;
+      if (!engine) return;
+      if (item.systemId !== stateRef.current.activeSystem.id) {
+        const nextSystem = getStarSystemById(item.systemId);
+        setSystemId(nextSystem.id);
+        setIsReversed(false);
+        setTimeScale(nextSystem.defaultTimeScale);
+        setIsPlaying(true);
+        engine.setPlaying(true);
+        engine.loadSystem(nextSystem, true);
+      }
+      engine.focusBody(item.targetBodyId);
+    },
+    [dismissHint],
+  );
 
-  const handleFocusBody = useCallback((bodyId: string | null) => {
-    engineRef.current?.focusBody(bodyId);
+  const handleToggleCollapse = useCallback(() => {
+    setDockCollapsed((prev) => !prev);
   }, []);
 
   const handleTogglePlay = useCallback(() => {
@@ -138,6 +266,10 @@ export default function App() {
     });
   }, []);
 
+  const handleToggleReduceMotion = useCallback(() => {
+    setReduceMotion((prev) => !prev);
+  }, []);
+
   const handleCycleBody = useCallback((dir: -1 | 1) => {
     const { activeSystem: sys, selectedBodyId: currentId } = stateRef.current;
     const order = [sys.star.id, ...sys.planets.map((p) => p.id)];
@@ -146,13 +278,43 @@ export default function App() {
     engineRef.current?.focusBody(order[nextIdx]);
   }, []);
 
-  // Keyboard shortcuts: Space (play/pause), H (hide/show dock), Esc (overview), Arrows (cycle bodies)
+  const handleRegisterLabel = useCallback((id: string, el: HTMLButtonElement | null) => {
+    engineRef.current?.registerLabelElement(id, el);
+  }, []);
+
+  const handleRegisterLeader = useCallback((id: string, el: SVGLineElement | null) => {
+    engineRef.current?.registerLeaderLineElement(id, el);
+  }, []);
+
+  const handleLabelsLayoutChange = useCallback(() => {
+    engineRef.current?.refreshLabelSizes();
+  }, []);
+
+  // Keyboard shortcuts: / or Ctrl+K (search), Space (play/pause), H (dock), Esc (overview), Arrows (cycle)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        dismissHint();
+        setPaletteOpen((prev) => !prev);
         return;
       }
+
+      const target = e.target as HTMLElement | null;
+      const isInput =
+        target &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT');
+      if (isInput) return;
+
+      if (e.key === '/') {
+        e.preventDefault();
+        dismissHint();
+        setPaletteOpen(true);
+        return;
+      }
+
+      if (stateRef.current.paletteOpen) return;
+
       if (e.code === 'Space') {
         e.preventDefault();
         handleTogglePlay();
@@ -168,7 +330,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleCycleBody, handleFocusBody, handleTogglePlay]);
+  }, [dismissHint, handleCycleBody, handleFocusBody, handleTogglePlay]);
 
   return (
     <main
@@ -176,45 +338,27 @@ export default function App() {
       data-system={systemId}
       data-focused={selectedBodyId ?? 'overview'}
       data-playing={isPlaying ? 'true' : 'false'}
+      data-reduce-motion={reduceMotion ? 'true' : 'false'}
     >
       {/* Isolated WebGL mount container */}
       <div ref={mountRef} className="absolute inset-0 w-full h-full z-0" />
 
-      {/* 3D-projected interactive planet labels (transform updated directly inside engine loop) */}
-      <div
-        aria-hidden={!showLabels}
-        className={`pointer-events-none fixed inset-0 z-10 overflow-hidden transition-opacity duration-150 ${
-          showLabels ? 'opacity-100' : 'opacity-0'
-        }`}
-      >
-        {labels.map((item) => {
-          const isFocused = selectedBodyId === item.id;
-          const localizedLabel = item.isStar
-            ? (t.catalog.stars[item.id]?.name ?? item.name)
-            : (t.catalog.planets[item.id]?.name ?? item.name);
-          return (
-            <button
-              key={item.id}
-              ref={(el) => engineRef.current?.registerLabelElement(item.id, el)}
-              type="button"
-              onClick={() => handleFocusBody(item.id)}
-              style={{ opacity: 0, willChange: 'transform, opacity' }}
-              className={`pointer-events-auto absolute top-0 left-0 px-1.5 py-0.5 text-[11px] font-medium tracking-wide rounded transition-colors whitespace-nowrap cursor-pointer ${
-                isFocused
-                  ? 'text-[#f3cf80] orrery-panel border border-[#e2b866]/60'
-                  : item.isStar
-                    ? 'text-amber-200/95 hover:text-amber-100'
-                    : 'text-slate-200/90 hover:text-white'
-              }`}
-            >
-              {localizedLabel}
-            </button>
-          );
-        })}
-      </div>
+      {/* 3D-projected anti-collision labels + SVG leader lines */}
+      <LabelOverlay
+        labels={labels}
+        selectedBodyId={selectedBodyId}
+        showLabels={showLabels}
+        onFocusBody={handleFocusBody}
+        onRegisterLabel={handleRegisterLabel}
+        onRegisterLeader={handleRegisterLeader}
+        onLabelsLayoutChange={handleLabelsLayoutChange}
+      />
 
-      {/* Minimal Top-Left Header: Wordmark + Active System + Simulated Epoch */}
-      <header className="pointer-events-none fixed top-4 left-4 md:left-6 z-20 flex flex-col gap-0.5 max-w-[260px] sm:max-w-[360px]">
+      {/* Minimal Top-Left Header: Wordmark + Active System + Isolated Epoch Readout */}
+      <header
+        ref={headerRef}
+        className="pointer-events-none fixed top-4 left-4 md:left-6 z-20 flex flex-col gap-0.5 max-w-[230px] sm:max-w-[360px]"
+      >
         <h1 className="font-display text-lg md:text-xl font-semibold tracking-tight text-slate-50 leading-none">
           Helios Orrery
         </h1>
@@ -225,73 +369,77 @@ export default function App() {
           <span aria-hidden="true">·</span>
           <span>{activeSystem.star.spectralClass}</span>
           <span aria-hidden="true">·</span>
-          <span
-            data-testid="epoch-date"
-            aria-label={t.header.epochLabel}
-            className="font-mono tabular-nums text-slate-200"
-          >
-            {formatLocaleDate(telemetry.epochDays)}
-          </span>
+          <EpochReadout />
         </p>
       </header>
 
-      {/* Top-Right Compact Language Toggle + Quiet Overview Hint */}
-      <div className="pointer-events-none fixed top-4 right-3 sm:right-4 md:right-6 z-30 flex flex-col items-end gap-1.5">
-        <div
-          role="group"
-          aria-label={t.language.switchLabel}
-          className="pointer-events-auto inline-flex items-center rounded border border-slate-700/80 orrery-panel p-0.5"
-        >
+      {/* Top-Right Compact Action Cluster: Search + SettingsPopover (ID|EN + Reduce Motion) */}
+      <div
+        ref={topRightRef}
+        className="pointer-events-none fixed top-4 right-3 sm:right-4 md:right-6 z-30 flex flex-col items-end gap-1.5"
+      >
+        <div className="flex items-center gap-1.5">
           <button
             type="button"
-            onClick={() => setLocale('id')}
-            aria-pressed={locale === 'id'}
-            aria-label={t.language.switchToId}
-            className={`px-2 py-0.5 rounded-sm text-[11px] font-semibold tracking-wide transition-colors cursor-pointer ${
-              locale === 'id'
-                ? 'bg-[#e2b866] text-[#0b0e14]'
-                : 'text-slate-400 hover:text-slate-100'
-            }`}
+            onClick={() => {
+              dismissHint();
+              setPaletteOpen(true);
+            }}
+            aria-label={t.search.dialogAria}
+            title={`${t.search.buttonLabel} (/ · Ctrl+K)`}
+            className="pointer-events-auto inline-flex items-center gap-1.5 rounded border border-slate-700/80 orrery-panel px-2.5 py-1 text-xs text-slate-300 hover:text-slate-100 hover:border-slate-500 transition-colors cursor-pointer"
           >
-            ID
+            <Search className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">{t.search.buttonLabel}</span>
+            <kbd className="hidden md:inline rounded border border-slate-700/90 bg-[#05070c] px-1 text-[10px] font-mono text-slate-400">
+              /
+            </kbd>
           </button>
-          <button
-            type="button"
-            onClick={() => setLocale('en')}
-            aria-pressed={locale === 'en'}
-            aria-label={t.language.switchToEn}
-            className={`px-2 py-0.5 rounded-sm text-[11px] font-semibold tracking-wide transition-colors cursor-pointer ${
-              locale === 'en'
-                ? 'bg-[#e2b866] text-[#0b0e14]'
-                : 'text-slate-400 hover:text-slate-100'
-            }`}
-          >
-            EN
-          </button>
+
+          <SettingsPopover
+            reduceMotion={reduceMotion}
+            onToggleReduceMotion={handleToggleReduceMotion}
+          />
         </div>
 
-        {!selectedBodyId && (
-          <p className="hidden sm:block text-right text-[11px] text-slate-400">
-            {t.header.overviewHint}
-          </p>
+        {/* Dismissible first-time onboarding hint (persisted in localStorage) */}
+        {!hintDismissed && !selectedBodyId && (
+          <div
+            role="status"
+            data-testid="first-time-hint"
+            className="pointer-events-auto hidden sm:inline-flex items-center gap-2 rounded border border-[#e2b866]/40 orrery-panel px-2.5 py-1 text-[11px] text-slate-200"
+          >
+            <span>{t.onboarding.firstHint}</span>
+            <button
+              type="button"
+              onClick={dismissHint}
+              aria-label={t.onboarding.dismissAria}
+              className="text-slate-400 hover:text-slate-100 transition-colors cursor-pointer"
+            >
+              <X className="w-3 h-3" />
+            </button>
+          </div>
         )}
       </div>
 
-      {/* Top-Right Orbital Telemetry Card (positioned cleanly below language toggle & header) */}
+      {/* Responsive Orbital Telemetry Card: Desktop right card / Mobile bottom-sheet drawer */}
       {selectedBodyId && (
-        <div className="pointer-events-none fixed top-16 left-3 right-3 sm:left-auto sm:top-13 sm:right-4 md:right-6 z-20 flex justify-end">
+        <div
+          ref={telemetryRef}
+          className="pointer-events-none fixed inset-x-0 bottom-0 md:inset-x-auto md:bottom-auto md:top-16 md:right-4 lg:right-6 z-30 md:z-20 flex justify-center md:justify-end"
+        >
           <TelemetryCard
             system={activeSystem}
             selectedBodyId={selectedBodyId}
-            telemetry={telemetry}
-            onClose={() => handleFocusBody(null)}
+            onClose={handleCloseTelemetry}
             onCycleBody={handleCycleBody}
           />
         </div>
       )}
 
-      {/* Collapsible Bottom Control Dock */}
+      {/* Collapsible Bottom Control Dock (memoized & isolated from telemetryStore ticks) */}
       <ControlDock
+        dockContainerRef={dockRef}
         systems={STAR_SYSTEMS}
         activeSystem={activeSystem}
         selectedBodyId={selectedBodyId}
@@ -302,7 +450,7 @@ export default function App() {
         showLabels={showLabels}
         showHabitableZone={showHabitableZone}
         collapsed={dockCollapsed}
-        onToggleCollapse={() => setDockCollapsed((prev) => !prev)}
+        onToggleCollapse={handleToggleCollapse}
         onSelectSystem={handleSelectSystem}
         onFocusBody={handleFocusBody}
         onTogglePlay={handleTogglePlay}
@@ -312,6 +460,14 @@ export default function App() {
         onToggleOrbits={handleToggleOrbits}
         onToggleLabels={handleToggleLabels}
         onToggleHabitableZone={handleToggleHabitableZone}
+      />
+
+      {/* Quick-jump Search Command Palette */}
+      <CommandPalette
+        open={paletteOpen}
+        systems={STAR_SYSTEMS}
+        onClose={() => setPaletteOpen(false)}
+        onSelectResult={handleSelectSearchResult}
       />
 
       {/* WebGL context-loss fallback */}

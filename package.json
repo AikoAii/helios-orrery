@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "clean": "node -e \"import('node:fs').then(fs => fs.rmSync('dist', { recursive: true, force: true }))\"",
     "lint": "tsc --noEmit",
-    "test": "tsx --test src/simulation/orbitalMath.test.ts src/i18n/i18n.test.ts"
+    "test": "tsx --test src/simulation/orbitalMath.test.ts src/i18n/i18n.test.ts src/utils/labelLayout.test.ts src/utils/searchCatalog.test.ts"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",

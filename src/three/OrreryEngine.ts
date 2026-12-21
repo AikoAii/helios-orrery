@@ -16,6 +16,12 @@ import type {
   StarSystemDefinition,
 } from '../types/orrery';
 import {
+  layoutLabels,
+  smoothLabelPosition,
+  type LabelAnchorInput,
+  type Rect,
+} from '../utils/labelLayout';
+import {
   createAtmosphereMaterial,
   createHabitableZoneMaterial,
   createStarSurfaceMaterial,
@@ -28,19 +34,19 @@ import {
   createStarGlowTexture,
 } from './textures';
 
-export interface ProjectedLabelData {
+export interface LabelDescriptor {
   id: string;
   name: string;
   isStar?: boolean;
-  habitability?: PlanetDefinition['habitability'];
-  el: HTMLButtonElement | null;
+  isMoon?: boolean;
+  parentId?: string;
 }
 
 export interface OrreryCallbacks {
   onSelectBody: (bodyId: string | null) => void;
   onTelemetryUpdate: (snapshot: LiveTelemetrySnapshot) => void;
   onContextLost: (lost: boolean) => void;
-  onLabelsReady: (labels: Array<{ id: string; name: string; isStar?: boolean }>) => void;
+  onLabelsReady: (labels: LabelDescriptor[]) => void;
 }
 
 interface MoonRuntime {
@@ -208,6 +214,7 @@ export class OrreryEngine {
   private showOrbits = true;
   private showLabels = true;
   private showHabitableZone = true;
+  private reduceMotion = false;
 
   // Camera transition state
   private transitionActive = false;
@@ -221,8 +228,12 @@ export class OrreryEngine {
   private pointerDownY = 0;
   private lastHoverCheck = 0;
 
-  // Label element map populated by React overlay once per system switch
+  // Label & SVG leader-line element maps populated by React overlay once per system switch
   private labelRefs = new Map<string, HTMLButtonElement | null>();
+  private leaderLineRefs = new Map<string, SVGLineElement | null>();
+  private labelSizes = new Map<string, { width: number; height: number }>();
+  private labelSmoothState = new Map<string, { x: number; y: number }>();
+  private safeObstacles: Rect[] = [];
 
   // Animation loop management
   private frameId = 0;
@@ -622,10 +633,17 @@ export class OrreryEngine {
       this.controls.update();
     }
 
-    this.callbacks.onLabelsReady([
+    this.labelSmoothState.clear();
+    const descriptors: LabelDescriptor[] = [
       { id: system.star.id, name: system.star.name, isStar: true },
-      ...system.planets.map((p) => ({ id: p.id, name: p.name })),
-    ]);
+    ];
+    for (const p of system.planets) {
+      descriptors.push({ id: p.id, name: p.name });
+      for (const m of p.moons) {
+        descriptors.push({ id: m.id, name: m.name, isMoon: true, parentId: p.id });
+      }
+    }
+    this.callbacks.onLabelsReady(descriptors);
     this.callbacks.onSelectBody(null);
     this.emitTelemetry(true);
   }
@@ -825,6 +843,39 @@ export class OrreryEngine {
 
   public registerLabelElement(id: string, el: HTMLButtonElement | null) {
     this.labelRefs.set(id, el);
+    if (el) {
+      this.labelSizes.set(id, {
+        width: Math.max(el.offsetWidth, 34),
+        height: Math.max(el.offsetHeight, 18),
+      });
+    } else {
+      this.labelSizes.delete(id);
+      this.labelSmoothState.delete(id);
+    }
+  }
+
+  public registerLeaderLineElement(id: string, el: SVGLineElement | null) {
+    this.leaderLineRefs.set(id, el);
+  }
+
+  public refreshLabelSizes() {
+    this.labelRefs.forEach((el, id) => {
+      if (el) {
+        this.labelSizes.set(id, {
+          width: Math.max(el.offsetWidth, 34),
+          height: Math.max(el.offsetHeight, 18),
+        });
+      }
+    });
+  }
+
+  public setSafeObstacles(obstacles: Rect[]) {
+    this.safeObstacles = obstacles;
+  }
+
+  public setReduceMotion(reduced: boolean) {
+    this.reduceMotion = reduced;
+    this.controls.enableDamping = !this.isSoftwareGl && !reduced;
   }
 
   public setPlaying(playing: boolean) {
@@ -846,7 +897,13 @@ export class OrreryEngine {
     this.showLabels = visible;
     if (!visible) {
       this.labelRefs.forEach((el) => {
-        if (el) el.style.opacity = '0';
+        if (el) {
+          el.style.opacity = '0';
+          el.style.pointerEvents = 'none';
+        }
+      });
+      this.leaderLineRefs.forEach((line) => {
+        if (line) line.style.opacity = '0';
       });
     }
   }
@@ -961,48 +1018,187 @@ export class OrreryEngine {
     }
   }
 
+  private hideLabelAndLeader(id: string) {
+    const el = this.labelRefs.get(id);
+    if (el) {
+      el.style.opacity = '0';
+      el.style.pointerEvents = 'none';
+    }
+    const line = this.leaderLineRefs.get(id);
+    if (line) {
+      line.style.opacity = '0';
+    }
+    this.labelSmoothState.delete(id);
+  }
+
   private updateLabels() {
     if (!this.showLabels) return;
     const width = this.container.clientWidth;
     const height = this.container.clientHeight;
     if (width === 0 || height === 0) return;
 
-    // Star label
-    const starEl = this.labelRefs.get(this.currentSystem.star.id);
+    const compact = width < 640;
+    const anchors: LabelAnchorInput[] = [];
+    const targetOpacity = new Map<string, string>();
+    const activeIds = new Set<string>();
+
+    // Star anchor
+    const starId = this.currentSystem.star.id;
+    const starEl = this.labelRefs.get(starId);
     if (starEl) {
       _projVec.set(0, this.currentSystem.star.visualRadius + 1.4, 0).project(this.camera);
-      const visible = _projVec.z >= -1 && _projVec.z <= 1;
+      const visible =
+        _projVec.z >= -1 &&
+        _projVec.z <= 1 &&
+        Math.abs(_projVec.x) <= 1.04 &&
+        Math.abs(_projVec.y) <= 1.04;
       if (visible) {
         const sx = (_projVec.x * 0.5 + 0.5) * width;
         const sy = (-_projVec.y * 0.5 + 0.5) * height;
-        starEl.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px) translate(-50%, -100%)`;
-        starEl.style.opacity = this.focusedBodyId === this.currentSystem.star.id ? '1' : '0.82';
+        const size = this.labelSizes.get(starId) ?? { width: 64, height: 20 };
+        anchors.push({
+          id: starId,
+          anchorX: sx,
+          anchorY: sy,
+          width: size.width,
+          height: size.height,
+          priority: this.focusedBodyId === starId ? 100 : 85,
+          preferredOffsetY: compact ? -14 : -18,
+        });
+        targetOpacity.set(starId, this.focusedBodyId === starId ? '1' : '0.88');
+        activeIds.add(starId);
       } else {
-        starEl.style.opacity = '0';
+        this.hideLabelAndLeader(starId);
       }
     }
 
-    // Planet labels
+    // Planet anchors (plus moon anchors ONLY when focused on their parent planet)
     for (const p of this.planetRuntimes) {
-      const el = this.labelRefs.get(p.def.id);
+      const pId = p.def.id;
+      const isFocused = pId === this.focusedBodyId;
+      const isHovered = pId === this.hoveredBodyId;
+      const el = this.labelRefs.get(pId);
+
+      if (el) {
+        _projVec.copy(p.worldPos);
+        _projVec.y += p.def.visualRadius + 0.85;
+        _projVec.project(this.camera);
+
+        const inFrustum =
+          _projVec.z >= -1 &&
+          _projVec.z <= 1 &&
+          Math.abs(_projVec.x) <= 1.05 &&
+          Math.abs(_projVec.y) <= 1.05;
+
+        if (inFrustum) {
+          const sx = (_projVec.x * 0.5 + 0.5) * width;
+          const sy = (-_projVec.y * 0.5 + 0.5) * height;
+          const size = this.labelSizes.get(pId) ?? { width: compact ? 52 : 68, height: compact ? 18 : 20 };
+          anchors.push({
+            id: pId,
+            anchorX: sx,
+            anchorY: sy,
+            width: size.width,
+            height: size.height,
+            priority: isFocused ? 100 : isHovered ? 92 : p.def.habitability === 'habitable' ? 70 : 50,
+            preferredOffsetY: compact ? -14 : -18,
+          });
+          targetOpacity.set(pId, isFocused || isHovered ? '1' : compact ? '0.86' : '0.84');
+          activeIds.add(pId);
+        } else {
+          this.hideLabelAndLeader(pId);
+        }
+      }
+
+      // Moon labels strictly hidden in Overview and unfocused planets
+      for (const m of p.moons) {
+        const mId = m.def.id;
+        if (!isFocused) {
+          this.hideLabelAndLeader(mId);
+          continue;
+        }
+        const mEl = this.labelRefs.get(mId);
+        if (!mEl) continue;
+
+        m.mesh.getWorldPosition(_vec3A);
+        _vec3A.y += m.def.radius + 0.45;
+        _projVec.copy(_vec3A).project(this.camera);
+        const inFrustum =
+          _projVec.z >= -1 &&
+          _projVec.z <= 1 &&
+          Math.abs(_projVec.x) <= 1.02 &&
+          Math.abs(_projVec.y) <= 1.02;
+
+        if (inFrustum) {
+          const sx = (_projVec.x * 0.5 + 0.5) * width;
+          const sy = (-_projVec.y * 0.5 + 0.5) * height;
+          const size = this.labelSizes.get(mId) ?? { width: 48, height: 17 };
+          anchors.push({
+            id: mId,
+            anchorX: sx,
+            anchorY: sy,
+            width: size.width,
+            height: size.height,
+            priority: 30,
+            preferredOffsetY: -12,
+          });
+          targetOpacity.set(mId, '0.78');
+          activeIds.add(mId);
+        } else {
+          this.hideLabelAndLeader(mId);
+        }
+      }
+    }
+
+    const placed = layoutLabels(anchors, {
+      viewportWidth: width,
+      viewportHeight: height,
+      obstacles: this.safeObstacles,
+      padding: compact ? 6 : 10,
+      compact,
+    });
+
+    for (const item of placed) {
+      const el = this.labelRefs.get(item.id);
       if (!el) continue;
 
-      _projVec.copy(p.worldPos);
-      _projVec.y += p.def.visualRadius + 0.85;
-      _projVec.project(this.camera);
+      const smoothed = this.reduceMotion
+        ? { x: item.x, y: item.y }
+        : smoothLabelPosition(
+            this.labelSmoothState.get(item.id),
+            item.x,
+            item.y,
+            compact ? 0.34 : 0.28,
+            0.7,
+            96,
+          );
+      this.labelSmoothState.set(item.id, smoothed);
 
-      const inFrustum = _projVec.z >= -1 && _projVec.z <= 1 && Math.abs(_projVec.x) <= 1.05 && Math.abs(_projVec.y) <= 1.05;
-      if (inFrustum) {
-        const sx = (_projVec.x * 0.5 + 0.5) * width;
-        const sy = (-_projVec.y * 0.5 + 0.5) * height;
-        el.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px) translate(-50%, -100%)`;
-        const isFocused = p.def.id === this.focusedBodyId;
-        const isHovered = p.def.id === this.hoveredBodyId;
-        el.style.opacity = isFocused || isHovered ? '1' : '0.78';
-      } else {
-        el.style.opacity = '0';
+      el.style.transform = `translate3d(${smoothed.x.toFixed(1)}px, ${smoothed.y.toFixed(1)}px, 0) translate(-50%, -50%)`;
+      el.style.opacity = targetOpacity.get(item.id) ?? '0.82';
+      el.style.pointerEvents = 'auto';
+
+      const line = this.leaderLineRefs.get(item.id);
+      if (line) {
+        const dist = Math.hypot(smoothed.x - item.anchorX, smoothed.y - item.anchorY);
+        if (dist > (compact ? 17 : 22)) {
+          line.setAttribute('x1', item.anchorX.toFixed(1));
+          line.setAttribute('y1', item.anchorY.toFixed(1));
+          line.setAttribute('x2', smoothed.x.toFixed(1));
+          line.setAttribute('y2', smoothed.y.toFixed(1));
+          line.style.opacity = item.id === this.focusedBodyId ? '0.68' : '0.38';
+        } else {
+          line.style.opacity = '0';
+        }
       }
     }
+
+    // Hide any stray registered label elements not active this frame
+    this.labelRefs.forEach((_el, id) => {
+      if (!activeIds.has(id)) {
+        this.hideLabelAndLeader(id);
+      }
+    });
   }
 
   private emitTelemetry(force = false) {
@@ -1084,13 +1280,15 @@ export class OrreryEngine {
       this.epochDays += this.timeScale * delta;
     }
 
-    // Update animated star shader
+    // Update animated star shader (subtle under reduceMotion)
     if (this.starMaterial) {
-      this.starMaterial.uniforms.uTime.value = this.elapsedSec;
+      this.starMaterial.uniforms.uTime.value = this.reduceMotion
+        ? this.elapsedSec * 0.15
+        : this.elapsedSec;
     }
 
     // Slow ambient rotation on asteroid belt
-    if (this.asteroidBeltMesh && this.isPlaying) {
+    if (this.asteroidBeltMesh && this.isPlaying && !this.reduceMotion) {
       this.asteroidBeltMesh.rotation.y += delta * 0.015 * Math.sign(this.timeScale || 1);
     }
 
@@ -1112,21 +1310,27 @@ export class OrreryEngine {
       }
     }
 
-    // Smooth exponential damping for camera transitions
+    // Smooth exponential damping (or instant snap when reduceMotion is active)
     if (this.transitionActive) {
-      const lambda = 4.6;
-      this.controls.target.x = THREE.MathUtils.damp(this.controls.target.x, this.desiredTarget.x, lambda, delta);
-      this.controls.target.y = THREE.MathUtils.damp(this.controls.target.y, this.desiredTarget.y, lambda, delta);
-      this.controls.target.z = THREE.MathUtils.damp(this.controls.target.z, this.desiredTarget.z, lambda, delta);
-
-      this.camera.position.x = THREE.MathUtils.damp(this.camera.position.x, this.desiredCamPos.x, lambda, delta);
-      this.camera.position.y = THREE.MathUtils.damp(this.camera.position.y, this.desiredCamPos.y, lambda, delta);
-      this.camera.position.z = THREE.MathUtils.damp(this.camera.position.z, this.desiredCamPos.z, lambda, delta);
-
-      const posDist = this.camera.position.distanceTo(this.desiredCamPos);
-      const tgtDist = this.controls.target.distanceTo(this.desiredTarget);
-      if (posDist < 0.08 && tgtDist < 0.05) {
+      if (this.reduceMotion) {
+        this.controls.target.copy(this.desiredTarget);
+        this.camera.position.copy(this.desiredCamPos);
         this.transitionActive = false;
+      } else {
+        const lambda = 4.6;
+        this.controls.target.x = THREE.MathUtils.damp(this.controls.target.x, this.desiredTarget.x, lambda, delta);
+        this.controls.target.y = THREE.MathUtils.damp(this.controls.target.y, this.desiredTarget.y, lambda, delta);
+        this.controls.target.z = THREE.MathUtils.damp(this.controls.target.z, this.desiredTarget.z, lambda, delta);
+
+        this.camera.position.x = THREE.MathUtils.damp(this.camera.position.x, this.desiredCamPos.x, lambda, delta);
+        this.camera.position.y = THREE.MathUtils.damp(this.camera.position.y, this.desiredCamPos.y, lambda, delta);
+        this.camera.position.z = THREE.MathUtils.damp(this.camera.position.z, this.desiredCamPos.z, lambda, delta);
+
+        const posDist = this.camera.position.distanceTo(this.desiredCamPos);
+        const tgtDist = this.controls.target.distanceTo(this.desiredTarget);
+        if (posDist < 0.08 && tgtDist < 0.05) {
+          this.transitionActive = false;
+        }
       }
     }
 
@@ -1149,6 +1353,7 @@ export class OrreryEngine {
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height);
+    this.labelSmoothState.clear();
   }
 
   private getRaycastHit(clientX: number, clientY: number): string | null {

@@ -52,6 +52,30 @@ export interface TranslationDictionary {
     overviewHint: string;
     epochLabel: string;
   };
+  onboarding: {
+    firstHint: string;
+    dismissAria: string;
+  };
+  settings: {
+    buttonLabel: string;
+    title: string;
+    reduceMotion: string;
+    reduceMotionDesc: string;
+    closeAria: string;
+  };
+  search: {
+    buttonLabel: string;
+    dialogAria: string;
+    placeholder: string;
+    noResults: string;
+    footerHint: string;
+    kindLabels: {
+      system: string;
+      star: string;
+      planet: string;
+      moon: string;
+    };
+  };
   contextLost: {
     title: string;
     message: string;
@@ -91,6 +115,12 @@ export interface TranslationDictionary {
     nextBodyAria: string;
     closeAria: string;
     overviewAria: string;
+    expandDrawer: string;
+    collapseDrawer: string;
+    tabs: {
+      explore: string;
+      science: string;
+    };
     hostStar: string;
     stellarMass: string;
     radius: string;
@@ -101,6 +131,7 @@ export interface TranslationDictionary {
     hzModelLabel: string;
     hzMode: Record<HabitableZoneMode, string>;
     hzClampedNote: string;
+    hzComparisonTitle: string;
     constellation: string;
     modeledPlanets: string;
     radialDistance: string;
@@ -115,6 +146,49 @@ export interface TranslationDictionary {
     equilibriumTemp: string;
     tiltLabel: string;
     modeledMoons: string;
+    earthComparison: string;
+    surfaceGravity: string;
+    relativeToEarth: string;
+    weightCalculator: string;
+    yourEarthWeight: string;
+    weightOnWorld: string;
+    travelTime: string;
+    lightTravel: string;
+    voyagerTime: string;
+    parkerTime: string;
+    parkerDisclaimer: string;
+    fromHostStar: string;
+    fromEarth: string;
+    interiorTitle: string;
+    atmosphereTitle: string;
+    atmosphereUnknown: string;
+    atmosphereTrace: string;
+    ringTitle: string;
+    ringHypotheticalBadge: string;
+    sizeAnalogyTitle: string;
+    funFactTitle: string;
+    missionsTitle: string;
+    uncertaintyTitle: string;
+    detectionLabel: string;
+    discoveryLabel: string;
+    rotationTitle: string;
+    siderealRotation: string;
+    solarDay: string;
+    tidallyLocked: string;
+    surfaceTempRange: string;
+    surfacePressure: string;
+    noSolidSurface: string;
+    keplerTitle: string;
+    auFullName: string;
+    trueAnomaly: string;
+    periapsis: string;
+    apoapsis: string;
+    visVivaFormulaTitle: string;
+    sourcesTitle: string;
+    verifiedLabel: string;
+    modelDisclaimerTitle: string;
+    modelDisclaimerBody: string;
+    scaleCompressionNote: string;
     units: {
       au: string;
       kmS: string;
