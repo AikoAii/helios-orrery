@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ControlDock } from './components/ControlDock';
 import { TelemetryCard } from './components/TelemetryCard';
 import { getStarSystemById, STAR_SYSTEMS } from './data/starSystems';
+import { useI18n } from './i18n';
 import { formatEpochDate } from './simulation/orbitalMath';
 import { OrreryEngine } from './three/OrreryEngine';
 import type { LiveTelemetrySnapshot } from './types/orrery';
@@ -15,6 +16,7 @@ interface LabelItem {
 const INITIAL_SYSTEM = STAR_SYSTEMS[0];
 
 export default function App() {
+  const { locale, setLocale, t, formatEpochDate: formatLocaleDate } = useI18n();
   const mountRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<OrreryEngine | null>(null);
 
@@ -187,6 +189,9 @@ export default function App() {
       >
         {labels.map((item) => {
           const isFocused = selectedBodyId === item.id;
+          const localizedLabel = item.isStar
+            ? (t.catalog.stars[item.id]?.name ?? item.name)
+            : (t.catalog.planets[item.id]?.name ?? item.name);
           return (
             <button
               key={item.id}
@@ -202,31 +207,79 @@ export default function App() {
                     : 'text-slate-200/90 hover:text-white'
               }`}
             >
-              {item.name}
+              {localizedLabel}
             </button>
           );
         })}
       </div>
 
       {/* Minimal Top-Left Header: Wordmark + Active System + Simulated Epoch */}
-      <header className="pointer-events-none fixed top-4 left-4 md:left-6 z-20 flex flex-col gap-0.5 max-w-[340px]">
+      <header className="pointer-events-none fixed top-4 left-4 md:left-6 z-20 flex flex-col gap-0.5 max-w-[260px] sm:max-w-[360px]">
         <h1 className="font-display text-lg md:text-xl font-semibold tracking-tight text-slate-50 leading-none">
           Helios Orrery
         </h1>
         <p className="text-xs text-slate-400 flex items-center gap-1.5 flex-wrap leading-snug">
-          <span className="text-slate-300">{activeSystem.name}</span>
+          <span className="text-slate-300">
+            {t.catalog.systems[activeSystem.id]?.name ?? activeSystem.name}
+          </span>
           <span aria-hidden="true">·</span>
           <span>{activeSystem.star.spectralClass}</span>
           <span aria-hidden="true">·</span>
-          <span data-testid="epoch-date" className="font-mono tabular-nums text-slate-200">
-            {telemetry.epochDateLabel}
+          <span
+            data-testid="epoch-date"
+            aria-label={t.header.epochLabel}
+            className="font-mono tabular-nums text-slate-200"
+          >
+            {formatLocaleDate(telemetry.epochDays)}
           </span>
         </p>
       </header>
 
-      {/* Top-Right Orbital Telemetry Card (sits below header on mobile to prevent overlap) */}
+      {/* Top-Right Compact Language Toggle + Quiet Overview Hint */}
+      <div className="pointer-events-none fixed top-4 right-3 sm:right-4 md:right-6 z-30 flex flex-col items-end gap-1.5">
+        <div
+          role="group"
+          aria-label={t.language.switchLabel}
+          className="pointer-events-auto inline-flex items-center rounded border border-slate-700/80 orrery-panel p-0.5"
+        >
+          <button
+            type="button"
+            onClick={() => setLocale('id')}
+            aria-pressed={locale === 'id'}
+            aria-label={t.language.switchToId}
+            className={`px-2 py-0.5 rounded-sm text-[11px] font-semibold tracking-wide transition-colors cursor-pointer ${
+              locale === 'id'
+                ? 'bg-[#e2b866] text-[#0b0e14]'
+                : 'text-slate-400 hover:text-slate-100'
+            }`}
+          >
+            ID
+          </button>
+          <button
+            type="button"
+            onClick={() => setLocale('en')}
+            aria-pressed={locale === 'en'}
+            aria-label={t.language.switchToEn}
+            className={`px-2 py-0.5 rounded-sm text-[11px] font-semibold tracking-wide transition-colors cursor-pointer ${
+              locale === 'en'
+                ? 'bg-[#e2b866] text-[#0b0e14]'
+                : 'text-slate-400 hover:text-slate-100'
+            }`}
+          >
+            EN
+          </button>
+        </div>
+
+        {!selectedBodyId && (
+          <p className="hidden sm:block text-right text-[11px] text-slate-400">
+            {t.header.overviewHint}
+          </p>
+        )}
+      </div>
+
+      {/* Top-Right Orbital Telemetry Card (positioned cleanly below language toggle & header) */}
       {selectedBodyId && (
-        <div className="pointer-events-none fixed top-16 left-3 right-3 sm:left-auto sm:top-4 sm:right-4 md:right-6 z-20 flex justify-end">
+        <div className="pointer-events-none fixed top-16 left-3 right-3 sm:left-auto sm:top-13 sm:right-4 md:right-6 z-20 flex justify-end">
           <TelemetryCard
             system={activeSystem}
             selectedBodyId={selectedBodyId}
@@ -234,15 +287,6 @@ export default function App() {
             onClose={() => handleFocusBody(null)}
             onCycleBody={handleCycleBody}
           />
-        </div>
-      )}
-
-      {/* Quiet hint at top-right when in Overview (zero clutter, zero pills) */}
-      {!selectedBodyId && (
-        <div className="pointer-events-none fixed top-4 right-4 md:right-6 z-20 hidden sm:block text-right">
-          <p className="text-[11px] text-slate-400">
-            Drag to orbit · Scroll to zoom · Click any world for telemetry
-          </p>
         </div>
       )}
 
@@ -278,10 +322,10 @@ export default function App() {
         >
           <div className="max-w-sm rounded-lg border border-slate-700 bg-[#0b101b] p-6">
             <h2 className="font-display text-lg font-semibold text-slate-100">
-              Graphics context paused
+              {t.contextLost.title}
             </h2>
             <p className="mt-2 text-xs text-slate-400 leading-relaxed">
-              The 3D renderer temporarily lost its WebGL context. Reload the page to restore the interactive orrery.
+              {t.contextLost.message}
             </p>
           </div>
         </div>

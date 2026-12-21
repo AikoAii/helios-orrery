@@ -10,7 +10,7 @@ import {
   CircleDot,
   Globe,
 } from 'lucide-react';
-import { formatTimeScale } from '../simulation/orbitalMath';
+import { useI18n } from '../i18n';
 import type { StarSystemDefinition } from '../types/orrery';
 
 interface ControlDockProps {
@@ -58,6 +58,7 @@ export function ControlDock({
   onToggleLabels,
   onToggleHabitableZone,
 }: ControlDockProps) {
+  const { t, formatFixed, formatTimeScale } = useI18n();
   // Exponential slider mapping so low speeds and high speeds both feel smooth
   const sliderMin = 0;
   const sliderMax = 100;
@@ -84,18 +85,18 @@ export function ControlDock({
         type="button"
         onClick={onToggleCollapse}
         aria-expanded={!collapsed}
-        aria-label={collapsed ? 'Show orrery controls' : 'Hide orrery controls'}
+        aria-label={collapsed ? t.dock.showControlsAria : t.dock.hideControlsAria}
         className="pointer-events-auto inline-flex items-center gap-1.5 rounded-t-md border border-b-0 border-slate-700/80 orrery-panel px-3 py-1 text-[11px] font-medium text-slate-300 hover:text-slate-100 hover:bg-[#0f1626] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
       >
         {collapsed ? (
           <>
             <ChevronUp className="w-3.5 h-3.5" />
-            <span>Show controls</span>
+            <span>{t.dock.showControls}</span>
           </>
         ) : (
           <>
             <ChevronDown className="w-3.5 h-3.5" />
-            <span>Hide controls</span>
+            <span>{t.dock.hideControls}</span>
           </>
         )}
       </button>
@@ -110,7 +111,7 @@ export function ControlDock({
         <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-slate-800/80">
           <div
             role="tablist"
-            aria-label="Star systems"
+            aria-label={t.dock.starSystemsAria}
             className="flex items-center gap-1 overflow-x-auto max-w-full"
           >
             {systems.map((sys) => {
@@ -128,7 +129,7 @@ export function ControlDock({
                       : 'text-slate-300 hover:text-slate-100 hover:bg-slate-800/80'
                   }`}
                 >
-                  {sys.shortName}
+                  {t.catalog.systems[sys.id]?.shortName ?? sys.shortName}
                 </button>
               );
             })}
@@ -139,7 +140,7 @@ export function ControlDock({
               type="button"
               onClick={onToggleOrbits}
               aria-pressed={showOrbits}
-              aria-label="Toggle orbital paths"
+              aria-label={t.dock.orbitsAria}
               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 showOrbits
                   ? 'bg-slate-800 text-slate-100 border border-slate-600/80'
@@ -147,13 +148,13 @@ export function ControlDock({
               }`}
             >
               <Orbit className="w-3.5 h-3.5" />
-              <span>Orbits</span>
+              <span>{t.dock.orbits}</span>
             </button>
             <button
               type="button"
               onClick={onToggleLabels}
               aria-pressed={showLabels}
-              aria-label="Toggle body labels"
+              aria-label={t.dock.labelsAria}
               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 showLabels
                   ? 'bg-slate-800 text-slate-100 border border-slate-600/80'
@@ -161,13 +162,13 @@ export function ControlDock({
               }`}
             >
               <Tag className="w-3.5 h-3.5" />
-              <span>Labels</span>
+              <span>{t.dock.labels}</span>
             </button>
             <button
               type="button"
               onClick={onToggleHabitableZone}
               aria-pressed={showHabitableZone}
-              aria-label="Toggle habitable zone band"
+              aria-label={t.dock.habitableZoneAria}
               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 showHabitableZone
                   ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-700/70'
@@ -175,15 +176,15 @@ export function ControlDock({
               }`}
             >
               <CircleDot className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Habitable zone</span>
-              <span className="sm:hidden">HZ</span>
+              <span className="hidden sm:inline">{t.dock.habitableZone}</span>
+              <span className="sm:hidden">{t.dock.habitableZoneShort}</span>
             </button>
           </div>
         </div>
 
         {/* Row 2: Celestial Body Quick-Focus Strip */}
         <nav
-          aria-label="Focus celestial body"
+          aria-label={t.dock.focusBodyAria}
           className="flex items-center gap-1 px-3 py-2 border-b border-slate-800/80 overflow-x-auto"
         >
           <button
@@ -197,7 +198,7 @@ export function ControlDock({
             }`}
           >
             <Globe className="w-3 h-3 text-slate-400" />
-            <span>Overview</span>
+            <span>{t.dock.overview}</span>
           </button>
 
           <button
@@ -215,11 +216,12 @@ export function ControlDock({
               className="w-2 h-2 rounded-full shrink-0"
               style={{ backgroundColor: activeSystem.star.color }}
             />
-            <span>{activeSystem.star.name}</span>
+            <span>{t.catalog.stars[activeSystem.star.id]?.name ?? activeSystem.star.name}</span>
           </button>
 
           {activeSystem.planets.map((planet) => {
             const active = selectedBodyId === planet.id;
+            const shortLabel = t.catalog.planets[planet.id]?.shortName ?? planet.name;
             return (
               <button
                 key={planet.id}
@@ -237,7 +239,7 @@ export function ControlDock({
                   className="w-2 h-2 rounded-full shrink-0"
                   style={{ backgroundColor: planet.palette.primary }}
                 />
-                <span>{planet.name.replace('TRAPPIST-1', '1').replace('Kepler-186', '186').replace('Proxima ', '')}</span>
+                <span>{shortLabel}</span>
               </button>
             );
           })}
@@ -249,24 +251,24 @@ export function ControlDock({
             <button
               type="button"
               onClick={onTogglePlay}
-              aria-label={isPlaying ? 'Pause simulation' : 'Play simulation'}
+              aria-label={isPlaying ? t.dock.pauseAria : t.dock.playAria}
               className="inline-flex items-center gap-1.5 rounded bg-[#e2b866] px-3 py-1.5 text-xs font-semibold text-[#0b0e14] hover:bg-[#ecc77e] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-              <span>{isPlaying ? 'Pause' : 'Play'}</span>
+              <span>{isPlaying ? t.dock.pause : t.dock.play}</span>
             </button>
 
             <button
               type="button"
               onClick={onToggleReverse}
               aria-pressed={isReversed}
-              aria-label={isReversed ? 'Switch to forward time' : 'Reverse orbital time'}
+              aria-label={isReversed ? t.dock.reverseAriaForward : t.dock.reverseAriaReverse}
               className={`inline-flex items-center justify-center rounded border px-2 py-1.5 text-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 isReversed
                   ? 'border-[#e2b866]/80 bg-[#e2b866]/15 text-[#f0ca7d]'
                   : 'border-slate-700/80 text-slate-300 hover:text-slate-100 hover:bg-slate-800/70'
               }`}
-              title="Reverse time direction"
+              title={t.dock.reverseTitle}
             >
               <Rewind className="w-3.5 h-3.5" />
             </button>
@@ -274,9 +276,9 @@ export function ControlDock({
             <button
               type="button"
               onClick={onResetEpoch}
-              aria-label="Reset epoch to 2026-12-20"
+              aria-label={t.dock.resetEpochAria}
               className="inline-flex items-center justify-center rounded border border-slate-700/80 px-2 py-1.5 text-xs text-slate-300 hover:text-slate-100 hover:bg-slate-800/70 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              title="Reset epoch"
+              title={t.dock.resetEpochTitle}
             >
               <RotateCcw className="w-3.5 h-3.5" />
             </button>
@@ -284,20 +286,21 @@ export function ControlDock({
 
           <div className="flex items-center gap-3 flex-1 min-w-[180px] max-w-[420px]">
             <label htmlFor="time-scale-slider" className="text-[11px] text-slate-400 whitespace-nowrap shrink-0">
-              Time scale
+              {t.dock.timeScale}
             </label>
             <input
               id="time-scale-slider"
               type="range"
               min={sliderMin}
               max={sliderMax}
+              aria-label={t.dock.timeScaleAria}
               value={Math.max(sliderMin, Math.min(sliderMax, sliderValue))}
               onChange={(e) => handleSliderInput(Number(e.target.value))}
               className="orrery-slider flex-1"
             />
             <span
               data-testid="time-scale-readout"
-              className="font-mono tabular-nums text-xs text-slate-100 w-[72px] text-right whitespace-nowrap shrink-0"
+              className="font-mono tabular-nums text-xs text-slate-100 w-[82px] text-right whitespace-nowrap shrink-0"
             >
               {formatTimeScale(effectiveDisplay)}
             </span>
@@ -307,10 +310,12 @@ export function ControlDock({
             {[0.25, 1, 4, 16].map((mult) => {
               const target = activeSystem.defaultTimeScale * mult * (isReversed ? -1 : 1);
               const isMatch = Math.abs(Math.abs(timeScale) - Math.abs(target)) / Math.max(Math.abs(target), 0.01) < 0.15;
+              const multLabel = mult < 1 ? formatFixed(mult, 2) : String(mult);
               return (
                 <button
                   key={mult}
                   type="button"
+                  aria-label={t.dock.speedPresetAria(multLabel)}
                   onClick={() => onChangeTimeScale(target)}
                   className={`px-2 py-1 rounded text-[11px] font-mono tabular-nums transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     isMatch
@@ -318,7 +323,7 @@ export function ControlDock({
                       : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/70'
                   }`}
                 >
-                  {mult}×
+                  {multLabel}×
                 </button>
               );
             })}
