@@ -48,7 +48,6 @@
 ```text
 .
 ├── index.html
-├── metadata.json
 ├── package.json
 ├── vite.config.ts
 └── src/
