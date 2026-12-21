@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Search, X } from 'lucide-react';
+import { Search, Volume2, VolumeX, X } from 'lucide-react';
+import { AudioEngine } from './audio/AudioEngine';
+import {
+  AUDIO_PREFS_STORAGE_KEY,
+  parseAudioPreferences,
+  serializeAudioPreferences,
+  type AudioPreferences,
+} from './audio/audioConfig';
 import { CommandPalette } from './components/CommandPalette';
 import { ControlDock } from './components/ControlDock';
 import { EpochReadout } from './components/EpochReadout';
@@ -41,6 +48,15 @@ const REDUCE_MOTION_KEY = 'helios-orrery:reduce-motion';
 const HINT_DISMISSED_KEY = 'helios-orrery:hint-dismissed';
 const CHALLENGES_KEY = 'helios-orrery:challenges-v1';
 const QUALITY_PREF_KEY = 'helios-orrery:quality-v1';
+const PLANET_IDS = new Set(STAR_SYSTEMS.flatMap((s) => s.planets.map((p) => p.id)));
+
+function readInitialAudioPreferences(): AudioPreferences {
+  try {
+    return parseAudioPreferences(window.localStorage.getItem(AUDIO_PREFS_STORAGE_KEY));
+  } catch {
+    return parseAudioPreferences(null);
+  }
+}
 
 function readInitialQualityPreference(): QualityPreference {
   try {
@@ -122,6 +138,7 @@ export default function App() {
   const { locale, t, formatEpochDate: formatLocaleDate } = useI18n();
   const mountRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<OrreryEngine | null>(null);
+  const audioRef = useRef<AudioEngine | null>(null);
   const headerRef = useRef<HTMLElement | null>(null);
   const topRightRef = useRef<HTMLDivElement | null>(null);
   const telemetryRef = useRef<HTMLDivElement | null>(null);
@@ -156,6 +173,8 @@ export default function App() {
     readInitialQualityPreference,
   );
   const [resolvedQualityTier, setResolvedQualityTier] = useState<QualityTier>('medium');
+  const [audioMuted, setAudioMuted] = useState(true);
+  const [audioPrefs, setAudioPrefs] = useState<AudioPreferences>(readInitialAudioPreferences);
   const [hintDismissed, setHintDismissed] = useState<boolean>(readInitialHintDismissed);
 
   const activeSystem = getStarSystemById(systemId);
@@ -174,6 +193,7 @@ export default function App() {
     hzMode,
     showOrbits,
     showLabels,
+    reduceMotion,
   });
   stateRef.current = {
     activeSystem,
@@ -188,6 +208,7 @@ export default function App() {
     hzMode,
     showOrbits,
     showLabels,
+    reduceMotion,
   };
 
   const replaceUrlDiscrete = useCallback(
@@ -287,6 +308,17 @@ export default function App() {
     };
   }, [dismissHint, syncSafeObstacles]);
 
+  // Mount lazy AudioEngine once (stays strictly muted until user clicks unmute)
+  useEffect(() => {
+    const audio = new AudioEngine(readInitialAudioPreferences(), INITIAL_SYSTEM.star.spectralClass);
+    audio.connectTelemetryStore(telemetryStore, (bodyId) => PLANET_IDS.has(bodyId));
+    audioRef.current = audio;
+    return () => {
+      audio.dispose();
+      audioRef.current = null;
+    };
+  }, []);
+
   // Sync reduceMotion preference to engine & localStorage
   useEffect(() => {
     engineRef.current?.setReduceMotion(reduceMotion);
@@ -331,6 +363,8 @@ export default function App() {
       setIsPlaying(true);
       engineRef.current?.setPlaying(true);
       engineRef.current?.loadSystem(nextSystem, true);
+      audioRef.current?.setSpectralClass(nextSystem.star.spectralClass);
+      audioRef.current?.playSystemChime();
       replaceUrlDiscrete({ systemId: nextSystem.id, bodyId: null });
     },
     [dismissHint, replaceUrlDiscrete],
@@ -339,6 +373,9 @@ export default function App() {
   const handleFocusBody = useCallback(
     (bodyId: string | null) => {
       if (bodyId) dismissHint();
+      if (bodyId !== stateRef.current.selectedBodyId) {
+        audioRef.current?.playFocusWhoosh(stateRef.current.reduceMotion);
+      }
       engineRef.current?.focusBody(bodyId);
       replaceUrlDiscrete({ bodyId });
     },
@@ -346,6 +383,7 @@ export default function App() {
   );
 
   const handleCloseTelemetry = useCallback(() => {
+    audioRef.current?.playBrassClick();
     engineRef.current?.focusBody(null);
     replaceUrlDiscrete({ bodyId: null });
   }, [replaceUrlDiscrete]);
@@ -363,6 +401,10 @@ export default function App() {
         setIsPlaying(true);
         engine.setPlaying(true);
         engine.loadSystem(nextSystem, true);
+        audioRef.current?.setSpectralClass(nextSystem.star.spectralClass);
+        audioRef.current?.playSystemChime();
+      } else {
+        audioRef.current?.playFocusWhoosh(stateRef.current.reduceMotion);
       }
       engine.focusBody(item.targetBodyId);
     },
@@ -374,6 +416,7 @@ export default function App() {
   }, []);
 
   const handleTogglePlay = useCallback(() => {
+    audioRef.current?.playBrassClick();
     setIsPlaying((prev) => {
       const next = !prev;
       engineRef.current?.setPlaying(next);
@@ -382,6 +425,7 @@ export default function App() {
   }, []);
 
   const handleToggleReverse = useCallback(() => {
+    audioRef.current?.playBrassClick();
     setIsReversed((prev) => {
       const next = !prev;
       setTimeScale((curr) => {
@@ -397,17 +441,21 @@ export default function App() {
     setTimeScale(nextRate);
     setIsReversed(nextRate < 0);
     engineRef.current?.setTimeScale(nextRate);
+    audioRef.current?.playTimeScaleTick(nextRate);
   }, []);
 
   const handleResetEpoch = useCallback(() => {
+    audioRef.current?.playBrassClick();
     engineRef.current?.resetEpoch();
   }, []);
 
   const handleJumpJ2000 = useCallback(() => {
+    audioRef.current?.playBrassClick();
     engineRef.current?.setEpochDays(J2000_EPOCH_DAYS);
   }, []);
 
   const handleJumpLive = useCallback(() => {
+    audioRef.current?.playBrassClick();
     engineRef.current?.setEpochDays(computeLiveEpochDays());
   }, []);
 
@@ -417,6 +465,7 @@ export default function App() {
     const { activeSystem: sys, selectedBodyId: currentId } = stateRef.current;
     const planet = sys.planets.find((p) => p.id === currentId);
     if (!planet) return;
+    audioRef.current?.playBrassClick();
     const result = computeNextApsideEpochDays(planet.orbit, engine.getEpochDays(), target);
     engine.setEpochDays(result.epochDays);
   }, []);
@@ -424,6 +473,7 @@ export default function App() {
   const handleJumpEquinoxSolstice = useCallback((event: EquinoxSolsticeEvent) => {
     const engine = engineRef.current;
     if (!engine) return;
+    audioRef.current?.playBrassClick();
     const nextDays = computeNextEquinoxSolsticeEpochDays(engine.getEpochDays(), event);
     engine.setEpochDays(nextDays);
   }, []);
@@ -486,6 +536,7 @@ export default function App() {
   );
 
   const handleToggleOrbits = useCallback(() => {
+    audioRef.current?.playBrassClick();
     setShowOrbits((prev) => {
       const next = !prev;
       engineRef.current?.setShowOrbits(next);
@@ -494,6 +545,7 @@ export default function App() {
   }, []);
 
   const handleToggleLabels = useCallback(() => {
+    audioRef.current?.playBrassClick();
     setShowLabels((prev) => {
       const next = !prev;
       engineRef.current?.setShowLabels(next);
@@ -502,6 +554,7 @@ export default function App() {
   }, []);
 
   const handleToggleHabitableZone = useCallback(() => {
+    audioRef.current?.playBrassClick();
     setShowHabitableZone((prev) => {
       const next = !prev;
       engineRef.current?.setShowHabitableZone(next);
@@ -510,10 +563,12 @@ export default function App() {
   }, []);
 
   const handleToggleReduceMotion = useCallback(() => {
+    audioRef.current?.playBrassClick();
     setReduceMotion((prev) => !prev);
   }, []);
 
   const handleChangeQualityPreference = useCallback((pref: QualityPreference) => {
+    audioRef.current?.playBrassClick();
     setQualityPreference(pref);
     engineRef.current?.setQualityPreference(pref);
     try {
@@ -523,8 +578,27 @@ export default function App() {
     }
   }, []);
 
+  const handleToggleMute = useCallback(() => {
+    setAudioMuted((prev) => {
+      const next = !prev;
+      audioRef.current?.setMuted(next);
+      return next;
+    });
+  }, []);
+
+  const handleChangeAudioPrefs = useCallback((next: AudioPreferences) => {
+    setAudioPrefs(next);
+    audioRef.current?.setPreferences(next);
+    try {
+      window.localStorage.setItem(AUDIO_PREFS_STORAGE_KEY, serializeAudioPreferences(next));
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
   const handleChangeHzMode = useCallback(
     (nextMode: HabitableZoneMode) => {
+      audioRef.current?.playBrassClick();
       setHzMode(nextMode);
       engineRef.current?.setHabitableZoneMode(nextMode);
       replaceUrlDiscrete({ hzMode: nextMode });
@@ -590,6 +664,7 @@ export default function App() {
         setIsPlaying(true);
         engine.setPlaying(true);
         engine.loadSystem(nextSystem, true);
+        audioRef.current?.setSpectralClass(nextSystem.star.spectralClass);
       }
       engine.focusBody(step.bodyId);
       replaceUrlDiscrete({
@@ -603,6 +678,10 @@ export default function App() {
 
   const handleCompleteChallenges = useCallback((ids: ChallengeId[]) => {
     setCompletedChallenges((prev) => {
+      const prevSet = new Set(prev);
+      const hasNew = ids.some((id) => !prevSet.has(id));
+      if (!hasNew) return prev;
+      audioRef.current?.playResolutionChord();
       const merged = Array.from(new Set([...prev, ...ids]));
       try {
         window.localStorage.setItem(CHALLENGES_KEY, JSON.stringify(merged));
@@ -611,6 +690,10 @@ export default function App() {
       }
       return merged;
     });
+  }, []);
+
+  const handleFinishTour = useCallback(() => {
+    audioRef.current?.playResolutionChord();
   }, []);
 
   const handleResetChallenges = useCallback(() => {
@@ -782,12 +865,34 @@ export default function App() {
             onCapturePng={handleCapturePng}
           />
 
+          <button
+            type="button"
+            onClick={handleToggleMute}
+            aria-pressed={!audioMuted}
+            aria-label={audioMuted ? t.settings.audio.unmuteAria : t.settings.audio.muteAria}
+            title={audioMuted ? t.settings.audio.unmuteTitle : t.settings.audio.muteTitle}
+            data-testid="audio-mute-btn"
+            className={`pointer-events-auto inline-flex items-center justify-center rounded border px-2 py-1 text-xs transition-colors cursor-pointer orrery-panel ${
+              !audioMuted
+                ? 'border-[#e2b866]/70 text-[#f3cf80]'
+                : 'border-slate-700/80 text-slate-400 hover:text-slate-100 hover:border-slate-500'
+            }`}
+          >
+            {audioMuted ? (
+              <VolumeX className="w-3.5 h-3.5" />
+            ) : (
+              <Volume2 className="w-3.5 h-3.5" />
+            )}
+          </button>
+
           <SettingsPopover
             reduceMotion={reduceMotion}
             onToggleReduceMotion={handleToggleReduceMotion}
             qualityPreference={qualityPreference}
             resolvedQualityTier={resolvedQualityTier}
             onChangeQualityPreference={handleChangeQualityPreference}
+            audioPrefs={audioPrefs}
+            onChangeAudioPrefs={handleChangeAudioPrefs}
           />
         </div>
 
@@ -885,6 +990,7 @@ export default function App() {
         onSelectTour={handleSelectTour}
         onStepChange={handleTourStepChange}
         onNavigateStep={handleNavigateTourStep}
+        onFinish={handleFinishTour}
         onClose={() => setTourOpen(false)}
       />
 

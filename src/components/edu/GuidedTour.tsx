@@ -11,6 +11,7 @@ interface GuidedTourProps {
   onSelectTour: (tourId: GuidedTourDefinition['id']) => void;
   onStepChange: (nextIndex: number) => void;
   onNavigateStep: (step: TourStep) => void;
+  onFinish?: () => void;
   onClose: () => void;
 }
 
@@ -38,6 +39,7 @@ export function GuidedTour({
   onSelectTour,
   onStepChange,
   onNavigateStep,
+  onFinish,
   onClose,
 }: GuidedTourProps) {
   const { t } = useI18n();
@@ -169,7 +171,10 @@ export function GuidedTour({
             ) : (
               <button
                 type="button"
-                onClick={onClose}
+                onClick={() => {
+                  onFinish?.();
+                  onClose();
+                }}
                 className="inline-flex items-center gap-1 rounded bg-emerald-400 hover:bg-emerald-300 px-2.5 py-1 text-[11px] font-semibold text-[#06110d] transition-colors cursor-pointer"
               >
                 <span>{t.edu.tour.finish}</span>

@@ -69,6 +69,20 @@ export interface TranslationDictionary {
     };
     reduceMotion: string;
     reduceMotionDesc: string;
+    audio: {
+      sectionTitle: string;
+      muteAria: string;
+      unmuteAria: string;
+      muteTitle: string;
+      unmuteTitle: string;
+      volumeLabel: string;
+      volumeAria: string;
+      ambientLabel: string;
+      sfxLabel: string;
+      sonificationLabel: string;
+      sonificationHint: string;
+      autoplayNote: string;
+    };
     closeAria: string;
   };
   search: {

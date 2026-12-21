@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Settings, X } from 'lucide-react';
+import type { AudioPreferences } from '../audio/audioConfig';
 import { useI18n } from '../i18n';
 import type { QualityPreference, QualityTier } from '../three/qualityPresets';
 
@@ -9,9 +10,40 @@ interface SettingsPopoverProps {
   qualityPreference: QualityPreference;
   resolvedQualityTier: QualityTier;
   onChangeQualityPreference: (pref: QualityPreference) => void;
+  audioPrefs: AudioPreferences;
+  onChangeAudioPrefs: (next: AudioPreferences) => void;
 }
 
 const QUALITY_OPTIONS: QualityPreference[] = ['auto', 'low', 'medium', 'high'];
+
+function MiniToggle({
+  label,
+  checked,
+  onToggle,
+}: {
+  label: string;
+  checked: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      onClick={onToggle}
+      className={`relative inline-flex h-4 w-8 shrink-0 items-center rounded-full border transition-colors cursor-pointer ${
+        checked ? 'bg-[#e2b866] border-[#e2b866]' : 'bg-slate-800 border-slate-600'
+      }`}
+    >
+      <span
+        className={`inline-block h-3 w-3 rounded-full bg-[#0b0e14] transition-transform ${
+          checked ? 'translate-x-4' : 'translate-x-0.5'
+        }`}
+      />
+    </button>
+  );
+}
 
 export function SettingsPopover({
   reduceMotion,
@@ -19,6 +51,8 @@ export function SettingsPopover({
   qualityPreference,
   resolvedQualityTier,
   onChangeQualityPreference,
+  audioPrefs,
+  onChangeAudioPrefs,
 }: SettingsPopoverProps) {
   const { locale, setLocale, t } = useI18n();
   const [open, setOpen] = useState(false);
@@ -46,6 +80,7 @@ export function SettingsPopover({
   }, [open]);
 
   const activeTierLabel = t.settings.qualityOptions[resolvedQualityTier];
+  const volumePct = Math.round(audioPrefs.masterVolume * 100);
 
   return (
     <div ref={containerRef} className="relative pointer-events-auto">
@@ -69,7 +104,7 @@ export function SettingsPopover({
         <div
           role="dialog"
           aria-label={t.settings.title}
-          className="absolute right-0 mt-2 w-72 rounded-lg border border-slate-700/80 orrery-panel shadow-xl p-3 text-slate-100 z-40"
+          className="absolute right-0 mt-2 w-72 max-h-[calc(100vh-5rem)] overflow-y-auto rounded-lg border border-slate-700/80 orrery-panel shadow-xl p-3 text-slate-100 z-40"
         >
           <div className="flex items-center justify-between pb-2 mb-2.5 border-b border-slate-800/90">
             <span className="text-xs font-semibold tracking-wide text-slate-100">
@@ -160,6 +195,89 @@ export function SettingsPopover({
             </div>
             <p className="text-[10px] text-slate-400 leading-snug mt-1.5">
               {t.settings.qualityNote}
+            </p>
+          </div>
+
+          {/* Observatory Audio controls */}
+          <div className="pt-2.5 mt-2 border-t border-slate-800/80 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-slate-200">
+                {t.settings.audio.sectionTitle}
+              </span>
+              <span className="text-[10px] font-mono tabular-nums text-[#e2b866]">
+                {volumePct}%
+              </span>
+            </div>
+
+            <div>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={1}
+                value={volumePct}
+                aria-label={t.settings.audio.volumeAria}
+                onChange={(e) =>
+                  onChangeAudioPrefs({
+                    ...audioPrefs,
+                    masterVolume: Number(e.target.value) / 100,
+                  })
+                }
+                className="w-full h-1.5 cursor-pointer"
+              />
+            </div>
+
+            <div className="space-y-1.5 text-[11px] text-slate-300">
+              <div className="flex items-center justify-between gap-2">
+                <span>{t.settings.audio.ambientLabel}</span>
+                <MiniToggle
+                  label={t.settings.audio.ambientLabel}
+                  checked={audioPrefs.ambientEnabled}
+                  onToggle={() =>
+                    onChangeAudioPrefs({
+                      ...audioPrefs,
+                      ambientEnabled: !audioPrefs.ambientEnabled,
+                    })
+                  }
+                />
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <span>{t.settings.audio.sfxLabel}</span>
+                <MiniToggle
+                  label={t.settings.audio.sfxLabel}
+                  checked={audioPrefs.sfxEnabled}
+                  onToggle={() =>
+                    onChangeAudioPrefs({
+                      ...audioPrefs,
+                      sfxEnabled: !audioPrefs.sfxEnabled,
+                    })
+                  }
+                />
+              </div>
+
+              <div className="flex items-start justify-between gap-2 pt-0.5">
+                <div className="min-w-0">
+                  <div>{t.settings.audio.sonificationLabel}</div>
+                  <p className="text-[10px] text-slate-400 leading-snug mt-0.5">
+                    {t.settings.audio.sonificationHint}
+                  </p>
+                </div>
+                <MiniToggle
+                  label={t.settings.audio.sonificationLabel}
+                  checked={audioPrefs.sonificationEnabled}
+                  onToggle={() =>
+                    onChangeAudioPrefs({
+                      ...audioPrefs,
+                      sonificationEnabled: !audioPrefs.sonificationEnabled,
+                    })
+                  }
+                />
+              </div>
+            </div>
+
+            <p className="text-[10px] text-slate-500 leading-snug">
+              {t.settings.audio.autoplayNote}
             </p>
           </div>
 
