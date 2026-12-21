@@ -1,135 +1,105 @@
 # Helios Orrery
 
-**Helios Orrery** adalah aplikasi visualisasi *orrery* orbit Tata Surya dan eksoplanet 3D interaktif berbasis **Three.js**, **React**, dan **TypeScript**. Seluruh tekstur, shader, diagram SVG, dan sintesis audio berjalan 100% di sisi klien (*client-side only*) tanpa API key, tanpa backend, serta tanpa aset gambar/audio eksternal (*zero external assets*).
+Atlas orbit 3D interaktif berbasis browser yang memvisualisasikan **4 sistem bintang**, **23 planet**, **8 bulan termodelkan**, dan **17 misi luar angkasa unik** menggunakan **Three.js**, **React 19**, dan **TypeScript**.
 
-## Fitur Utama (Roadmap Phase 0–6 Selesai)
+Seluruh tekstur planet, bintang, lampu kota sisi malam Bumi, Bima Sakti, serta audio sintetis dihasilkan secara prosedural di sisi klien (**zero external media assets**). Tipografi UI memuat Google Fonts (`Outfit`, `Plus Jakarta Sans`, `JetBrains Mono`) dengan *fallback* font sistem apabila offline atau diblokir jaringan.
 
-- **4 Sistem Bintang Interaktif**
-  - **Tata Surya (Sol / G2V)** — Matahari, 8 planet utama, sabuk asteroid utama (`InstancedMesh`), serta 8 bulan utama (Bulan, Phobos, Io, Europa, Ganymede, Callisto, Titan, Triton).
-  - **TRAPPIST-1 (M8V)** — 7 planet seukuran Bumi (1b–1h) dalam rantai resonansi orbit Laplace dengan catatan pengamatan JWST (1b, 1c, 1d).
-  - **Kepler-186 (M1V)** — 5 planet (186b–186f), dengan status massa *estimated* ditandai eksplisit.
-  - **Proxima Centauri (M5.5Ve)** — Proxima d (*confirmed*), Proxima b, dan kandidat Proxima c (*candidate*, masih diperdebatkan; dugaan cincin ditandai hipotetis/belum terkonfirmasi).
-- **Sistem Bilingual ID / EN**
-  - Toggle `ID | EN` di **Pengaturan / Settings** (preferensi tersimpan di `localStorage`, fallback awal dari `navigator.language`), dengan sinkronisasi `<html lang>`, `<title>`, `<meta name="description">`, dan pemformatan angka/tanggal berbasis `Intl`.
-  - Seluruh satuan memakai standar SI (`AU`, `km/s`, `dtk/dtk`, `jam/dtk`, `hari/dtk`, `thn/dtk`).
-- **Mekanika Orbit Keplerian & Zona Layak Huni Kopparapu**
-  - Solver persamaan Kepler $M = E - e \sin E$ (Newton-Raphson) dan kecepatan *vis-viva* ($v = v_\oplus \sqrt{M_\star (2/r - 1/a)}$).
-  - Pita zona layak huni polinomial **Kopparapu et al. (2013/2014)** dengan toggle **Konservatif** (*default*) vs **Optimistis**, termasuk *clamping* otomatis batas bawah `2.600 K` untuk TRAPPIST-1 (`2.566 K`).
-  - Pemisahan periode orbit bulan asli (`orbitalPeriodDays`) dari periode animasi visual (`visualOrbitPeriodDays`).
-- **Preset Waktu, URL State & Share/Capture**
-  - Lompat waktu analitik ke **Perihelion**, **Aphelion** (aman untuk orbit nyaris lingkaran), **`J2000`**, **`Live Sync`**, serta aproksimasi **Equinox / Solstice** (untuk Sol).
-  - Serialisasi query URL yang tersanitasi (`system`, `body`, `lang`, `epoch`, `hz`, `orbits`, `labels`).
-  - **Share & Capture**: salin tautan tampilan dan ekspor snapshot PNG sinkron (menyalin hasil render aktif — termasuk bloom pada preset `Tinggi` — ke `<canvas>` 2D sementara sebelum watermark dan `toBlob()`).
-- **Fitur Edukasi Interaktif (`Edukasi / Learn`)**
-  - **Mode Bandingkan (`Compare Mode`)**: bandingkan 2 bintang, planet, atau bulan lintas 4 sistem (diameter, gravitasi, kalkulator berat, atmosfer, suhu, HZ, serta fallback *Split/Zoom* otomatis pada rasio ekstrem).
-  - **Skala Nyata (`True Scale Check`)**: skala linear vs logaritmik, termasuk perbandingan langsung orbit TRAPPIST-1 vs Merkurius dan catatan kompresi skala 3D.
-  - **Tur Terpandu (`Guided Tour`)**: 3 tur kurasi dwibahasa dengan lompatan kamera otomatis & pembacaan telemetri langsung.
-  - **Mini-Challenge**: 8 tugas eksplorasi yang divalidasi langsung terhadap katalog `starSystems.ts` dan batas HZ Kopparapu (progres tersimpan di `localStorage`).
-- **Kartu Telemetri Bertab (`Ringkas` / `Teknis`) & Label Anti-Tabrakan**
-  - **Ringkas (*Explore*):** lencana status (`Confirmed` / `Candidate` / `Estimated`), kalkulator berat badan interaktif, waktu tempuh cahaya & wahana (**Voyager 1** `~17 km/s` jelajah, **Parker Solar Probe** `~192 km/s` puncak perihelion dengan catatan eksplisit), diagram SVG **struktur interior**, grafik batang **komposisi atmosfer**, analogi ukuran, fakta unik, dan daftar misi.
-  - **Teknis (*Science*):** elemen Keplerian ($a, e, i, q, Q, \nu$), persamaan *vis-viva* *live*, batas HZ Konservatif vs Optimistis, keterangan `AU = Satuan Astronomi (149,6 juta km)`, rotasi sidereal vs hari surya, tautan sumber resmi, dan transparansi model.
-  - Layar *mobile* menampilkan *bottom-sheet / drawer* yang bisa diperluas/diringkas.
-  - Label 3D + SVG *leader lines* dihitung langsung lewat DOM ref (tanpa React re-render per frame), dengan *deadzone* anti-jitter, pengurutan bebas persilangan, dan penyembunyian label bulan saat *Overview*.
-- **VFX Prosedural, Preset Kualitas GPU & Texture Cache**
-  - Shader khusus: bintang spektral (`G2V` emas hangat vs katai merah `M`), *twinkling starfield*, pita **Bima Sakti** prosedural, *ecliptic stardust* (`Medium`/`High`), **orbital wake** `LineLoop` bebas *seam* `0 ↔ 2π` (**0** draw call tambahan), **bayangan cincin analitik** ray-sphere (Saturnus, Uranus, Proxima c), dan **lampu kota malam Bumi** termask terminator.
-  - Rotasi aksial deterministik murni dari `epochDays` (termasuk rotasi *retrograde* Venus & Uranus).
-  - **Preset kualitas GPU** (`Otomatis | Rendah | Sedang | Tinggi`): deteksi otomatis GPU (`SwiftShader`/`llvmpipe` → `Rendah`, tak dikenal/terintegrasi/mobile → `Sedang`, diskrit desktop → `Tinggi`), *selective bloom* (`UnrealBloomPass` + `OutputPass`) khusus `Tinggi` di GPU nyata, dan pergantian preset mulus tanpa mereset epoch/fokus.
-  - **Cache tekstur sadar resolusi** (`${bodyId}:${resolution}:${variant}`) dengan pelepasan otomatis tekstur resolusi lama saat ganti preset.
-  - Optimasi *draw call* (*Sol Overview* turun dari baseline `64` ke `~51` di `Medium`/`High` dan `~50` di `Low`) dengan menyembunyikan `selectionRing` idle serta orbit bulan saat *Overview*.
-- **Audio Observatorium Prosedural (`AudioEngine`, Web Audio API)**
-  - 100% sintesis tanpa MP3/WAV/OGG; selalu **muted secara default** di setiap muat halaman dan hanya membuat `AudioContext` setelah interaksi eksplisit pengguna (*lazy init*).
-  - Dilengkapi limiter `DynamicsCompressorNode`, ramping parameter bebas klik/pop, *auto-suspend* pada `visibilitychange`, dan *fallback no-op* aman di environment tanpa `AudioContext`.
-  - **Ambient bed** adaptif spektral bintang (Sol hangat vs TRAPPIST-1/Proxima rendah & redup) dengan *crossfade* halus.
-  - **SFX kuningan lembut** (klik mekanis, *whoosh* fokus kamera yang diredam bila `reduceMotion` aktif, *chime* pentatonis pindah sistem, akor resolusi saat menyelesaikan *Mini-Challenge* / *Guided Tour*).
-  - **Sonifikasi opsional (default `OFF`)**: umpan balik nada saat menggeser skala waktu & *ping* lintasan **Perihelion / Aphelion** melalui subscriber non-React `telemetryStore` dengan *cooldown* & *rate-guard* kecepatan tinggi.
-- **Isolasi Performa & Aksesibilitas**
-  - Langganan telemetri ~130 ms diisolasi di `telemetryStore.ts` (`useSyncExternalStore`) sehingga `App` dan `ControlDock` (`React.memo`, ≤ 4 baris) tidak ikut *re-render* setiap tick.
-  - *Command Palette* (`/`, `Ctrl+K`), toggle **Kurangi gerak (*Reduce motion*)**, serta nol `backdrop-filter`, `backdrop-blur`, dan `animate-pulse`.
+---
+
+## Ringkasan Fitur
+
+| Area | Cakupan Utama |
+| --- | --- |
+| **Visualisasi 3D & VFX** | Orbit Keplerian 3D, *starfield* bertwinkling, pita Bima Sakti prosedural, debu ekliptika, korona & atmosfer Fresnel, lampu kota Bumi, *orbital wake trail*, dan *selective bloom* (tier `High`). |
+| **Model Fisika & Data** | Solusi persamaan Kepler (Newton-Raphson), kecepatan *vis-viva*, pita Zona Layak Huni (HZ) **Kopparapu et al. (2013/2014)** mode *Konservatif* & *Optimistis*, serta 11 sumber referensi resmi terverifikasi (`2026-12-20`). |
+| **UI/UX & Navigasi** | Dwibahasa **ID / EN**, *Command Palette* pencarian cepat, panel telemetri ringkas (`TelemetryCard`), label anti-tabrakan (*leader lines*), tampilan responsif `1280×720` hingga `390×844`, preset waktu (`J2000`, `Live Sync`, *Equinox/Solstice*, lompat *Perihelion/Aphelion*), *URL deep-link*, dan tangkapan PNG ber-watermark. |
+| **Fitur Edukasi Interaktif** | Menu **`Edukasi` / `Learn`**: *Compare Mode*, *True Scale Overlay*, *Guided Tour*, dan *Mini-Challenge* (termasuk toggle mode HZ). |
+| **Kualitas GPU & Performa** | Deteksi GPU otomatis (`auto | low | medium | high`), cache tekstur berbasis resolusi (`bodyId:resolution:variant`), pengurangan *draw call* objek tak aktif, *code splitting* Rolldown, serta isolasi render `telemetryStore` (~130 ms). |
+| **Audio Prosedural** | Sintesis **Web Audio API** murni (*ambient drone* sesuai kelas spektral bintang, efek antarmuka, sonifikasi *apside* & skala waktu). Default **`muted`** di setiap sesi dan otomatis *suspend* saat tab disembunyikan. |
+
+---
 
 ## Pintasan Keyboard
 
-| Tombol | Fungsi |
+| Tombol | Aksi |
 | --- | --- |
-| `/` atau `Ctrl+K` | Buka *Command Palette* pencarian cepat |
+| `Ctrl+K` / `Cmd+K` / `/` | Buka atau tutup *Command Palette* pencarian |
 | `Space` | Putar / jeda simulasi |
-| `H` | Sembunyikan / tampilkan *control dock* |
-| `Esc` | Tutup dialog/palette atau kembali ke *Overview* |
-| `←` / `→` | Pindah fokus ke benda langit sebelumnya / berikutnya |
+| `H` | Sembunyikan / tampilkan `ControlDock` |
+| `Esc` | Tutup modal/overlay aktif atau kembali ke tampilan *Overview* |
+| `ArrowLeft` / `ArrowRight` | Pindah fokus ke benda langit sebelumnya / berikutnya |
 
-## Menjalankan & Menguji
+---
+
+## Menjalankan di Lokal
 
 ```bash
-npm install      # Instal dependensi
-npm run dev      # Server pengembangan (http://localhost:3000)
-npm run lint     # Pemeriksaan TypeScript strict (tsc --noEmit)
-npm test         # Menjalankan seluruh unit test (node:test via tsx)
-npm run build    # Build produksi ke dist/ (dengan code splitting Rolldown)
-npm run preview  # Pratinjau lokal hasil build dist/
+git clone https://github.com/AikoAii/helios-orrery.git
+cd helios-orrery
+npm install
+npm run dev
 ```
 
-### Suite Unit Test (`npm test` — 50 tes)
-- `src/simulation/orbitalMath.test.ts` — solver Kepler, *vis-viva*, Kopparapu HZ, preset waktu (`J2000`, `Live Sync`, Perihelion/Aphelion, Equinox/Solstice)
-- `src/i18n/i18n.test.ts` — paritas kamus ID/EN dan pemformatan `Intl`
-- `src/utils/labelLayout.test.ts` — anti-tabrakan label, urutan tanpa persilangan, *damping* anti-jitter
-- `src/utils/searchCatalog.test.ts` — pencarian lintas 4 sistem, bintang, planet, bulan
-- `src/utils/urlState.test.ts` — serialisasi & sanitasi query parameter URL
-- `src/utils/eduLogic.test.ts` — *Compare Mode*, *True Scale*, integritas *Guided Tour* & *Mini-Challenge*
-- `src/three/qualityPresets.test.ts` — pemetaan tier GPU, rotasi aksial deterministik (*retrograde*), kontinuitas *orbital wake* `0 ↔ 2π`
-- `src/audio/audioConfig.test.ts` — profil spektral, sanitasi `localStorage`, *cooldown/warp-guard* apside `0 ↔ 2π`, fallback no-op Node
+Server pengembangan berjalan di `http://localhost:3000`.
+
+### Skrip `package.json`
+
+| Skrip | Perintah | Fungsi |
+| --- | --- | --- |
+| `npm run dev` | `vite --port=3000 --host=0.0.0.0` | Menjalankan dev server lokal di port 3000 |
+| `npm run build` | `vite build` | Membangun bundle produksi statis ke `dist/` |
+| `npm run preview` | `vite preview` | Pratinjau lokal hasil build `dist/` |
+| `npm run clean` | `rmSync('dist', ...)` | Menghapus direktori hasil build `dist/` |
+| `npm run lint` | `tsc --noEmit` | Pengecekan tipe TypeScript tanpa output file |
+| `npm test` | `tsx --test ...` | Menjalankan **50/50** unit test di 8 file pengujian |
+
+---
 
 ## Struktur Proyek
 
 ```text
-src/
-├── App.tsx                       # Shell utama, mount WebGL, audio wiring, shortcut keyboard
-├── state/telemetryStore.ts       # External store isolasi update telemetri ~130 ms
-├── audio/                        # audioConfig (pure + rate limiter) & AudioEngine (Web Audio)
-├── components/
-│   ├── ControlDock.tsx           # Dock kontrol bawah (React.memo, ≤ 4 baris)
-│   ├── EpochReadout.tsx          # Pembaca tanggal epoch terisolasi
-│   ├── LabelOverlay.tsx          # Layer label 3D & SVG leader lines
-│   ├── CommandPalette.tsx        # Dialog pencarian cepat (/ atau Ctrl+K)
-│   ├── ShareMenu.tsx             # Salin tautan & unduh snapshot PNG sinkron
-│   ├── SettingsPopover.tsx       # Bahasa ID/EN, Kualitas GPU, Audio Observatorium, Reduce Motion
-│   ├── TelemetryCard.tsx         # Kartu bertab (desktop) / bottom-sheet (mobile)
-│   ├── edu/                      # LearnMenu, CompareModal, TrueScaleOverlay, GuidedTour, MiniChallenge
-│   └── telemetry/                # ExploreTab, ScienceTab, PlanetDiagrams
-├── data/                         # starSystems, tours, challenges
-├── i18n/                         # Modul bilingual ID/EN tanpa library eksternal
-├── simulation/orbitalMath.ts     # Solver Kepler, vis-viva, Kopparapu HZ, preset waktu
-├── three/                        # OrreryEngine, shaders GLSL, textures (cached), qualityPresets
-└── utils/                        # labelLayout, searchCatalog, urlState, eduLogic
+helios-orrery/
+├── docs/                 # Dokumentasi arsitektur, sains, dan deployment
+├── index.html            # Entry point HTML & Google Fonts (dengan fallback sistem)
+├── vercel.json           # Konfigurasi hosting statis, rewrite SPA, cache, & header keamanan
+├── vite.config.ts        # Konfigurasi Vite, alias @, & Rolldown code splitting
+└── src/
+    ├── audio/            # AudioEngine Web Audio API prosedural & profil spektral
+    ├── components/       # UI React (Header, ControlDock, TelemetryCard, modal edukasi)
+    ├── data/             # Katalog 4 sistem bintang & 11 sumber referensi resmi
+    ├── i18n/             # Provider & kamus dwibahasa ID / EN tanpa library eksternal
+    ├── simulation/       # Persamaan Kepler, vis-viva, HZ Kopparapu, & preset waktu
+    ├── state/            # telemetryStore ringan di luar render tree App utama
+    ├── three/            # OrreryEngine, shader GLSL, tekstur prosedural, & preset GPU
+    ├── types/            # Tipe TypeScript bersama
+    └── utils/            # Layout label, pencarian katalog, URL state, & logika edukasi
 ```
 
-## Struktur Chunk Hasil Build (`vite.config.ts`)
+---
 
-Build produksi memanfaatkan `build.rolldownOptions.output.codeSplitting` untuk memisahkan dependensi besar dari logika aplikasi:
-- `index-*.css` — styling Tailwind v4 & token tema
-- `index-*.js` — kode aplikasi, data ilmiah, i18n, shader, dan `AudioEngine`
-- `react-vendor-*.js` — `react` & `react-dom`
-- `three-addons-*.js` — `three` & addon (*OrbitControls*, *RoomEnvironment*, *EffectComposer*, *UnrealBloomPass*, *OutputPass*)
+## Teknologi
 
-## Kejujuran Model & Batasan
+- **React 19** & **TypeScript 7**
+- **Vite 8** (dengan Rolldown *code splitting*)
+- **Three.js** (`OrbitControls`, `EffectComposer` / `UnrealBloomPass` pada tier `High`)
+- **Tailwind CSS 4**
+- **Lucide React**
+- **Web Audio API** (sintesis prosedural murni)
 
-- **Model Keplerian Ideal vs JPL Horizons:** Lintasan orbit memakai solver dua benda ideal (elips Kepler murni tanpa perturbasi gravitasi antar-planet/N-body), cocok untuk visualisasi edukasi dan **bukan** pengganti ephemeris presisi **JPL Horizons**.
-- **Kompresi Skala Visual:** Radius planet, jarak orbit, dan kecepatan orbit bulan dikompresi agar seluruh sistem terbaca bersamaan dalam satu layar 3D (bandingkan dengan fitur **Skala Nyata**).
+---
 
-## Kredit Sumber Ilmiah
+## Dokumentasi Lanjutan
 
-- [NASA NSSDCA Planetary Fact Sheet](https://nssdc.gsfc.nasa.gov/planetary/factsheet/) — Data fisik Tata Surya.
-- [NASA JPL Solar System Dynamics](https://ssd.jpl.nasa.gov/) — Jumlah dan periode orbit satelit alami.
-- [NASA Exoplanet Archive](https://exoplanetarchive.ipac.caltech.edu/) & [SIMBAD (CDS)](https://simbad.cds.unistra.fr/) — Parameter dan status eksoplanet.
-- Publikasi kanonik:
-  - Agol et al. (2021), *PSJ* — [`10.3847/PSJ/abd022`](https://doi.org/10.3847/PSJ/abd022)
-  - Greene et al. (2023), *Nature* (TRAPPIST-1b JWST) — [`10.1038/s41586-023-05951-7`](https://doi.org/10.1038/s41586-023-05951-7)
-  - Zieba et al. (2023), *Nature* (TRAPPIST-1c JWST) — [`10.1038/s41586-023-06232-z`](https://doi.org/10.1038/s41586-023-06232-z)
-  - Quintana et al. (2014), *Science* (Kepler-186f) — [`10.1126/science.1249403`](https://doi.org/10.1126/science.1249403)
-  - Anglada-Escudé et al. (2016), *Nature* (Proxima b) — [`10.1038/nature19106`](https://doi.org/10.1038/nature19106)
-  - Damasso et al. (2020), *Science Advances* (Proxima c kandidat) — [`10.1126/sciadv.aax7467`](https://doi.org/10.1126/sciadv.aax7467)
-  - Faria et al. (2022), *A&A* (Proxima d) — [`10.1051/0004-6361/202142337`](https://doi.org/10.1051/0004-6361/202142337)
+- [Arsitektur & Performa](docs/architecture.md) — aliran data, isolasi render, modul inti, dan metrik build/draw call.
+- [Model Ilmiah & Sumber Data](docs/science.md) — persamaan orbit, pita HZ Kopparapu 2013/2014, daftar sumber terverifikasi, dan keterbatasan visual.
+- [Panduan Deployment Vercel](docs/deployment.md) — pengaturan build statis, `vercel.json`, langkah rilis, dan checklist *smoke-check*.
 
-### Daftar Cek Verifikasi Manual Sumber Data
-- Pastikan keempat koefisien HZ **Kopparapu** berasal dari satu tabel konsisten (erratum 2013 vs 2014) serta konfirmasi DOI kanoniknya.
-- Verifikasi langsung halaman tabel satelit **JPL SSD** untuk angka bulan Jupiter (`115`) dan Saturnus (`293`).
-- Pastikan DOI kanonik **Piaulet-Ghorayeb et al. (2025)** untuk JWST NIRSpec TRAPPIST-1d.
-- Cek ulang *deep-link* sub-halaman NASA NSSDCA per planet, halaman kecepatan misi Voyager 1 / Parker Solar Probe, dan persentase eksosfer Merkurius (`trace: true`).
+---
+
+## Catatan Kejujuran Ilmiah
+
+Helios Orrery menggunakan jarak visual, radius benda, dan laju rotasi/orbit bulan yang dikompresi agar seluruh sistem bintang terbaca nyaman di satu kanvas 3D. Nilai fisika utama (sumbu semi-mayor, eksentrisitas, kecepatan *vis-viva*, dan batas HZ) tetap dihitung dari parameter terverifikasi — termasuk catatan eksplisit untuk kandidat yang masih diperdebatkan (`Proxima c`) serta batas validitas domain suhu Kopparapu (`TRAPPIST-1` di-*clamp* pada `2.600 K`).
+
+Lisensi: [MIT License](LICENSE) — Copyright © 2026 Nur Aiko.
+
+**Dibuat oleh AikoAii**
