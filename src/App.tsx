@@ -7,7 +7,14 @@ import { LabelOverlay } from './components/LabelOverlay';
 import { SettingsPopover } from './components/SettingsPopover';
 import { ShareMenu } from './components/ShareMenu';
 import { TelemetryCard } from './components/TelemetryCard';
+import { CompareModal } from './components/edu/CompareModal';
+import { GuidedTour } from './components/edu/GuidedTour';
+import { LearnMenu } from './components/edu/LearnMenu';
+import { MiniChallenge } from './components/edu/MiniChallenge';
+import { TrueScaleOverlay } from './components/edu/TrueScaleOverlay';
+import { CHALLENGES, type ChallengeId } from './data/challenges';
 import { getStarSystemById, STAR_SYSTEMS } from './data/starSystems';
+import type { GuidedTourDefinition, TourStep } from './data/tours';
 import { useI18n } from './i18n';
 import {
   computeLiveEpochDays,
@@ -31,6 +38,20 @@ const INITIAL_URL_STATE =
 const INITIAL_SYSTEM = getStarSystemById(INITIAL_URL_STATE.systemId);
 const REDUCE_MOTION_KEY = 'helios-orrery:reduce-motion';
 const HINT_DISMISSED_KEY = 'helios-orrery:hint-dismissed';
+const CHALLENGES_KEY = 'helios-orrery:challenges-v1';
+
+function readInitialCompletedChallenges(): ChallengeId[] {
+  try {
+    const raw = window.localStorage.getItem(CHALLENGES_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const allowed = new Set<string>(CHALLENGES.map((c) => c.id));
+    return parsed.filter((id): id is ChallengeId => typeof id === 'string' && allowed.has(id));
+  } catch {
+    return [];
+  }
+}
 
 async function copyTextWithFallback(text: string): Promise<boolean> {
   try {
@@ -101,10 +122,21 @@ export default function App() {
   const [showOrbits, setShowOrbits] = useState(INITIAL_URL_STATE.showOrbits);
   const [showLabels, setShowLabels] = useState(INITIAL_URL_STATE.showLabels);
   const [showHabitableZone, setShowHabitableZone] = useState(true);
-  const [hzMode] = useState<HabitableZoneMode>(INITIAL_URL_STATE.hzMode);
+  const [hzMode, setHzMode] = useState<HabitableZoneMode>(INITIAL_URL_STATE.hzMode);
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [contextLost, setContextLost] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [compareOpen, setCompareOpen] = useState(false);
+  const [scaleOpen, setScaleOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
+  const [activeTourId, setActiveTourId] = useState<GuidedTourDefinition['id'] | null>(null);
+  const [tourStepIndex, setTourStepIndex] = useState(0);
+  const [challengesOpen, setChallengesOpen] = useState(false);
+  const [completedChallenges, setCompletedChallenges] = useState<ChallengeId[]>(
+    readInitialCompletedChallenges,
+  );
+  const [openedTrueScale, setOpenedTrueScale] = useState(false);
+  const [openedCompareCrossSystem, setOpenedCompareCrossSystem] = useState(false);
   const [reduceMotion, setReduceMotion] = useState<boolean>(readInitialReduceMotion);
   const [hintDismissed, setHintDismissed] = useState<boolean>(readInitialHintDismissed);
 
@@ -116,6 +148,10 @@ export default function App() {
     selectedBodyId,
     isPlaying,
     paletteOpen,
+    compareOpen,
+    scaleOpen,
+    tourOpen,
+    challengesOpen,
     locale,
     hzMode,
     showOrbits,
@@ -126,6 +162,10 @@ export default function App() {
     selectedBodyId,
     isPlaying,
     paletteOpen,
+    compareOpen,
+    scaleOpen,
+    tourOpen,
+    challengesOpen,
     locale,
     hzMode,
     showOrbits,
@@ -133,7 +173,12 @@ export default function App() {
   };
 
   const replaceUrlDiscrete = useCallback(
-    (overrides?: { systemId?: string; bodyId?: string | null; epochDays?: number }) => {
+    (overrides?: {
+      systemId?: string;
+      bodyId?: string | null;
+      epochDays?: number;
+      hzMode?: HabitableZoneMode;
+    }) => {
       try {
         const s = stateRef.current;
         const query = serializeUrlState({
@@ -141,7 +186,7 @@ export default function App() {
           bodyId: overrides?.bodyId !== undefined ? overrides.bodyId : s.selectedBodyId,
           lang: s.locale,
           epochDays: overrides?.epochDays ?? engineRef.current?.getEpochDays() ?? 0,
-          hzMode: s.hzMode,
+          hzMode: overrides?.hzMode ?? s.hzMode,
           showOrbits: s.showOrbits,
           showLabels: s.showLabels,
         });
@@ -444,6 +489,110 @@ export default function App() {
     setReduceMotion((prev) => !prev);
   }, []);
 
+  const handleChangeHzMode = useCallback(
+    (nextMode: HabitableZoneMode) => {
+      setHzMode(nextMode);
+      engineRef.current?.setHabitableZoneMode(nextMode);
+      replaceUrlDiscrete({ hzMode: nextMode });
+    },
+    [replaceUrlDiscrete],
+  );
+
+  const handleOpenCompare = useCallback(() => {
+    dismissHint();
+    setScaleOpen(false);
+    setCompareOpen(true);
+  }, [dismissHint]);
+
+  const handleOpenTrueScale = useCallback(() => {
+    dismissHint();
+    setCompareOpen(false);
+    setScaleOpen(true);
+  }, [dismissHint]);
+
+  const handleOpenTour = useCallback(() => {
+    dismissHint();
+    setChallengesOpen(false);
+    setCompareOpen(false);
+    setScaleOpen(false);
+    setTourOpen(true);
+  }, [dismissHint]);
+
+  const handleOpenChallenges = useCallback(() => {
+    dismissHint();
+    setTourOpen(false);
+    setCompareOpen(false);
+    setScaleOpen(false);
+    setChallengesOpen(true);
+  }, [dismissHint]);
+
+  const handleSelectTour = useCallback((tourId: GuidedTourDefinition['id']) => {
+    setActiveTourId(tourId);
+    setTourStepIndex(0);
+  }, []);
+
+  const handleTourStepChange = useCallback((nextIndex: number) => {
+    if (nextIndex < 0) {
+      setActiveTourId(null);
+      setTourStepIndex(0);
+      return;
+    }
+    setTourStepIndex(nextIndex);
+  }, []);
+
+  const handleNavigateTourStep = useCallback(
+    (step: TourStep) => {
+      const engine = engineRef.current;
+      if (!engine) return;
+      if (step.hzMode && step.hzMode !== stateRef.current.hzMode) {
+        setHzMode(step.hzMode);
+        engine.setHabitableZoneMode(step.hzMode);
+      }
+      if (step.systemId !== stateRef.current.activeSystem.id) {
+        const nextSystem = getStarSystemById(step.systemId);
+        setSystemId(nextSystem.id);
+        setIsReversed(false);
+        setTimeScale(nextSystem.defaultTimeScale);
+        setIsPlaying(true);
+        engine.setPlaying(true);
+        engine.loadSystem(nextSystem, true);
+      }
+      engine.focusBody(step.bodyId);
+      replaceUrlDiscrete({
+        systemId: step.systemId,
+        bodyId: step.bodyId,
+        ...(step.hzMode ? { hzMode: step.hzMode } : {}),
+      });
+    },
+    [replaceUrlDiscrete],
+  );
+
+  const handleCompleteChallenges = useCallback((ids: ChallengeId[]) => {
+    setCompletedChallenges((prev) => {
+      const merged = Array.from(new Set([...prev, ...ids]));
+      try {
+        window.localStorage.setItem(CHALLENGES_KEY, JSON.stringify(merged));
+      } catch {
+        // Ignore storage restrictions
+      }
+      return merged;
+    });
+  }, []);
+
+  const handleResetChallenges = useCallback(() => {
+    setCompletedChallenges([]);
+    setOpenedTrueScale(false);
+    setOpenedCompareCrossSystem(false);
+    try {
+      window.localStorage.removeItem(CHALLENGES_KEY);
+    } catch {
+      // Ignore storage restrictions
+    }
+  }, []);
+
+  const handleMarkTrueScale = useCallback(() => setOpenedTrueScale(true), []);
+  const handleMarkCrossCompare = useCallback(() => setOpenedCompareCrossSystem(true), []);
+
   const handleCycleBody = useCallback((dir: -1 | 1) => {
     const { activeSystem: sys, selectedBodyId: currentId } = stateRef.current;
     const order = [sys.star.id, ...sys.planets.map((p) => p.id)];
@@ -481,13 +630,20 @@ export default function App() {
       if (isInput) return;
 
       if (e.key === '/') {
+        if (stateRef.current.compareOpen || stateRef.current.scaleOpen) return;
         e.preventDefault();
         dismissHint();
         setPaletteOpen(true);
         return;
       }
 
-      if (stateRef.current.paletteOpen) return;
+      if (
+        stateRef.current.paletteOpen ||
+        stateRef.current.compareOpen ||
+        stateRef.current.scaleOpen
+      ) {
+        return;
+      }
 
       if (e.code === 'Space') {
         e.preventDefault();
@@ -495,7 +651,13 @@ export default function App() {
       } else if (e.key === 'h' || e.key === 'H') {
         setDockCollapsed((prev) => !prev);
       } else if (e.key === 'Escape') {
-        handleFocusBody(null);
+        if (stateRef.current.tourOpen) {
+          setTourOpen(false);
+        } else if (stateRef.current.challengesOpen) {
+          setChallengesOpen(false);
+        } else {
+          handleFocusBody(null);
+        }
       } else if (e.key === 'ArrowRight') {
         handleCycleBody(1);
       } else if (e.key === 'ArrowLeft') {
@@ -569,6 +731,17 @@ export default function App() {
               /
             </kbd>
           </button>
+
+          <LearnMenu
+            hzMode={hzMode}
+            onChangeHzMode={handleChangeHzMode}
+            completedChallenges={completedChallenges.length}
+            totalChallenges={CHALLENGES.length}
+            onOpenCompare={handleOpenCompare}
+            onOpenTrueScale={handleOpenTrueScale}
+            onOpenTour={handleOpenTour}
+            onOpenChallenges={handleOpenChallenges}
+          />
 
           <ShareMenu
             onCopyLink={handleCopyShareLink}
@@ -651,6 +824,45 @@ export default function App() {
         systems={STAR_SYSTEMS}
         onClose={() => setPaletteOpen(false)}
         onSelectResult={handleSelectSearchResult}
+      />
+
+      {/* Phase 4B Educational Overlays & Modals */}
+      <CompareModal
+        open={compareOpen}
+        systems={STAR_SYSTEMS}
+        onClose={() => setCompareOpen(false)}
+        onCrossSystemCompare={handleMarkCrossCompare}
+      />
+
+      <TrueScaleOverlay
+        open={scaleOpen}
+        systems={STAR_SYSTEMS}
+        onClose={() => setScaleOpen(false)}
+        onInspectTrappistComparison={handleMarkTrueScale}
+      />
+
+      <GuidedTour
+        open={tourOpen}
+        activeTourId={activeTourId}
+        stepIndex={tourStepIndex}
+        onSelectTour={handleSelectTour}
+        onStepChange={handleTourStepChange}
+        onNavigateStep={handleNavigateTourStep}
+        onClose={() => setTourOpen(false)}
+      />
+
+      <MiniChallenge
+        open={challengesOpen}
+        systems={STAR_SYSTEMS}
+        systemId={systemId}
+        selectedBodyId={selectedBodyId}
+        openedTrueScale={openedTrueScale}
+        openedCompareCrossSystem={openedCompareCrossSystem}
+        completedIds={completedChallenges}
+        onComplete={handleCompleteChallenges}
+        onReset={handleResetChallenges}
+        onClose={() => setChallengesOpen(false)}
+        onJumpSystem={handleSelectSystem}
       />
 
       {/* WebGL context-loss fallback */}

@@ -51,6 +51,222 @@ export const id: TranslationDictionary = {
     captureSuccess: 'Tangkapan PNG disimpan.',
     captureError: 'Gagal menangkap gambar.',
   },
+  edu: {
+    menuButton: 'Edukasi',
+    menuTitle: 'Jelajah & Edukasi',
+    closeAria: 'Tutup panel',
+    hzToggleLabel: 'Pita HZ Kopparapu',
+    compare: {
+      navTitle: 'Mode Bandingkan',
+      navDesc: 'Bandingkan ukuran, gravitasi, atmosfer & HZ.',
+      title: 'Bandingkan Benda Langit',
+      subtitle: 'Pilih 2 bintang, planet, atau bulan utama lintas 4 sistem.',
+      worldA: 'Objek A',
+      worldB: 'Objek B',
+      weightInputLabel: 'Berat Bumi (kg)',
+      visualScaleTitle: 'Rasio diameter',
+      modes: {
+        auto: 'Otomatis',
+        relative: 'Relatif',
+        split: 'Zoom / Pisah',
+      },
+      extremeWarningSplit: (ratio: string) =>
+        `Rasio ekstrem (${ratio}×): otomatis ke Zoom / Pisah agar objek kecil tetap terlihat.`,
+      extremeWarningRelative: (ratio: string) =>
+        `Rasio ekstrem (${ratio}×): objek kecil dijaga pada ukuran minimum yang terbaca.`,
+      metricHeader: 'Metrik',
+      metricDiameter: 'Diameter',
+      metricGravity: 'Gravitasi permukaan',
+      metricWeight: (kg: string) => `Berat (${kg} kg)`,
+      metricTemp: 'Suhu',
+      metricPressure: 'Tekanan permukaan',
+      metricAtmo: 'Atmosfer',
+      metricOrbitPeriod: 'Periode orbit',
+      metricRotation: 'Rotasi sidereal',
+      metricDistance: 'Sumbu semi-mayor',
+      metricHz: 'HZ Kopparapu',
+      atmoNone: 'Tidak ada / belum terukur',
+      hzConservative: 'Dalam HZ Konservatif',
+      hzOptimisticOnly: 'Hanya HZ Optimistis',
+      hzOutside: 'Di luar HZ',
+    },
+    scale: {
+      navTitle: 'Skala Nyata',
+      navDesc: 'Orbit linear vs log & TRAPPIST-1 vs Merkurius.',
+      title: 'Cek Realitas Skala Nyata',
+      subtitle: 'Jarak orbit tanpa kompresi untuk memahami mengapa orrery 3D dipadatkan.',
+      presets: {
+        'trappist-vs-mercury': 'TRAPPIST-1 vs Merkurius',
+        'solar-inner': 'Tata Surya (Dalam)',
+        'solar-full': 'Tata Surya (30 AU)',
+      },
+      modes: {
+        linear: 'Linear',
+        log: 'Logaritmik',
+      },
+      axisLabel: 'Skala',
+      statSunAuTitle: 'Diameter Matahari di 1 AU',
+      statSunAuDesc: 'Pada skala nyata, Matahari hanya titik kecil dibanding orbit Bumi.',
+      statTrappistTitle: 'Muat di orbit Merkurius',
+      statTrappistDesc: 'Seluruh 7 orbit TRAPPIST-1 muat jauh di dalam lintasan Merkurius.',
+      statLightTitle: 'Waktu cahaya TRAPPIST-1b → 1h',
+      statLightDesc: (mercuryMin: string) =>
+        `Hanya hitungan detik vs ${mercuryMin} menit dari Matahari ke Merkurius.`,
+      whyCompressed:
+        'Tanpa kompresi radius dan jarak orbit, planet akan hilang di bawah satu piksel dan bintang hanya tampak seperti titik jauh.',
+    },
+    tour: {
+      navTitle: 'Tur Terpandu',
+      navDesc: '3 tur kurasi dwibahasa dengan transisi kamera mulus.',
+      title: 'Tur Terpandu',
+      pickPrompt: 'Pilih tur singkat untuk menjelajahi dunia pilihan:',
+      allTours: 'Semua tur',
+      stepsUnit: 'langkah',
+      prev: 'Sebelumnya',
+      next: 'Berikutnya',
+      finish: 'Selesai',
+      tours: {
+        'grand-tour': {
+          title: 'Grand Tour Tata Surya',
+          desc: 'Dari Matahari melewati elips Merkurius hingga cincin es Saturnus.',
+        },
+        'habitable-hunt': {
+          title: 'Perburuan Planet Layak Huni',
+          desc: 'Bandingkan dunia sejuk di Sol, TRAPPIST-1, Kepler-186, dan Proxima.',
+        },
+        'trappist-compact': {
+          title: 'Sistem Kompak TRAPPIST-1',
+          desc: 'Tujuh planet seukuran Bumi beserta catatan JWST 1b, 1c, dan 1d.',
+        },
+      },
+      steps: {
+        'gt-sol': {
+          title: 'Matahari (G2V)',
+          body: 'Menyimpan 99,86% massa Tata Surya dan menentukan batas zona layak huni Kopparapu.',
+        },
+        'gt-mercury': {
+          title: 'Orbit Elips Merkurius',
+          body: 'Dengan eksentrisitas e = 0,2056, Merkurius melaju jauh lebih cepat saat perihelion dibanding aphelion.',
+        },
+        'gt-earth': {
+          title: 'Bumi — Acuan Utama',
+          body: 'Berjarak 1 AU dengan atmosfer 1 bar N₂/O₂ serta Bulan penstabil di dalam HZ konservatif.',
+        },
+        'gt-mars': {
+          title: 'Mars di Tepi Luar HZ',
+          body: 'Masih berada di tepi luar HZ konservatif, tetapi atmosfer CO₂ tipis 0,006 bar membuatnya membeku.',
+        },
+        'gt-jupiter': {
+          title: 'Jupiter & Bulan Galilean',
+          body: 'Raksasa gas terbesar dengan 115 bulan terkonfirmasi, termasuk kandidat samudra es Europa.',
+        },
+        'gt-saturn': {
+          title: 'Cincin Es Saturnus',
+          body: 'Dikelilingi cincin es air berkilau dan 293 bulan terkonfirmasi (NASA 2026), dipimpin Titan.',
+        },
+        'hh-earth': {
+          title: 'Patokan Bumi',
+          body: 'Standar air cair permukaan pada 1,0 AU tepat di dalam zona layak huni konservatif.',
+        },
+        'hh-mars': {
+          title: 'Mars — Pentingnya Atmosfer',
+          body: 'Posisi di dalam HZ saja tidak cukup tanpa tekanan efek rumah kaca yang memadai.',
+        },
+        'hh-t1e': {
+          title: 'TRAPPIST-1e',
+          body: 'Target utama di dalam HZ konservatif dengan kepadatan paling mirip Bumi.',
+        },
+        'hh-t1f': {
+          title: 'TRAPPIST-1f',
+          body: 'Planet kaya air yang lebih sejuk di paruh luar HZ konservatif TRAPPIST-1.',
+        },
+        'hh-k186f': {
+          title: 'Kepler-186f',
+          body: 'Planet seukuran Bumi pertama yang tervalidasi di HZ bintang lain; massanya masih estimasi model.',
+        },
+        'hh-proxb': {
+          title: 'Proxima b',
+          body: 'Eksoplanet terdekat (4,25 thn-c) di HZ bintang katai merah aktif M5.5Ve.',
+        },
+        'tc-star': {
+          title: 'Katai Ultra-Dingin',
+          body: 'Pada 2.566 K, suhu TRAPPIST-1 dijepit ke batas bawah polinomial Kopparapu 2.600 K.',
+        },
+        'tc-1b': {
+          title: 'TRAPPIST-1b (JWST)',
+          body: 'Data MIRI JWST (Greene et al., 2023) menunjukkan batuan gelap gundul tanpa atmosfer tebal.',
+        },
+        'tc-1c': {
+          title: 'TRAPPIST-1c (JWST)',
+          body: 'Pengamatan 15 µm JWST (Zieba et al., 2023) menyingkirkan atmosfer CO₂ tebal ala Venus.',
+        },
+        'tc-1d': {
+          title: 'TRAPPIST-1d (HZ Optimistis)',
+          body: 'Berada di HZ optimistis saja (di luar konservatif). JWST NIRSpec umumnya tidak mendukung atmosfer tebal mirip Bumi.',
+        },
+        'tc-1e': {
+          title: 'TRAPPIST-1e (HZ Konservatif)',
+          body: 'Mengorbit mantap di dalam HZ konservatif tiap 6,1 hari — target astrobiologi unggulan.',
+        },
+        'tc-1h': {
+          title: 'TRAPPIST-1h',
+          body: 'Planet terluar di 0,0619 AU — tetap jauh lebih dekat ke bintangnya dibanding Merkurius ke Matahari.',
+        },
+      },
+    },
+    challenges: {
+      navTitle: 'Mini-Challenge',
+      navDesc: '8 misi eksplorasi langsung tervalidasi data aktual.',
+      title: 'Tantangan Eksplorasi',
+      resetAria: 'Reset progres tantangan',
+      allDone: 'Seluruh 8 tantangan selesai! Penjelajahan astronomi yang mantap.',
+      showHint: 'Lihat petunjuk',
+      hideHint: 'Tutup petunjuk',
+      goToSystem: 'Pindah sistem',
+      items: {
+        'mercury-perihelion': {
+          title: '1. Tangkap Merkurius di Perihelion',
+          prompt: 'Fokus ke Merkurius dan lompat ke Perihelion hingga kecepatan > 56 km/s.',
+          hint: 'Pilih Merkurius di Tata Surya, lalu klik Perihelion di dock bawah.',
+        },
+        'trappist-conservative-hz': {
+          title: '2. HZ Konservatif TRAPPIST-1',
+          prompt: 'Fokus ke planet TRAPPIST-1 yang masuk HZ Konservatif Kopparapu.',
+          hint: 'Cek TRAPPIST-1e, 1f, atau 1g di dalam pita hijau.',
+        },
+        'trappist-optimistic-only': {
+          title: '3. Planet Batas Optimistis',
+          prompt: 'Temukan planet TRAPPIST-1 yang hanya masuk HZ Optimistis (di luar Konservatif).',
+          hint: 'Ubah HZ ke Optimistis di menu Edukasi lalu klik TRAPPIST-1d.',
+        },
+        'proxima-confirmed-espresso': {
+          title: '4. Sub-Bumi VLT/ESPRESSO',
+          prompt: 'Fokus ke sub-Bumi terkonfirmasi di sekitar Proxima Centauri.',
+          hint: 'Pindah ke Proxima Centauri lalu klik Proxima d.',
+        },
+        'proxima-candidate-rings': {
+          title: '5. Kandidat & Cincin Hipotetis',
+          prompt: 'Temukan kandidat belum terkonfirmasi yang digambarkan bercincin hipotetis.',
+          hint: 'Di Proxima Centauri, cari kandidat dingin terluar: Proxima c.',
+        },
+        'jupiter-icy-moon': {
+          title: '6. Rumah Bulan Es Europa',
+          prompt: 'Fokus ke planet raksasa Tata Surya yang memiliki bulan es Europa.',
+          hint: 'Klik Jupiter di Tata Surya untuk melihat 4 bulannya.',
+        },
+        'use-true-scale': {
+          title: '7. Cek Realitas Skala',
+          prompt: 'Buka Skala Nyata dan lihat perbandingan TRAPPIST-1 vs Merkurius.',
+          hint: 'Buka Edukasi → Skala Nyata.',
+        },
+        'use-compare-mode': {
+          title: '8. Perbandingan Lintas Sistem',
+          prompt: 'Buka Mode Bandingkan untuk membandingkan 2 objek dari sistem berbeda.',
+          hint: 'Buka Edukasi → Mode Bandingkan (default Bumi vs TRAPPIST-1e langsung cocok!).',
+        },
+      },
+    },
+  },
   contextLost: {
     title: 'Konteks grafis dijeda',
     message:

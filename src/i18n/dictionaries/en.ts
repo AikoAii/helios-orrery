@@ -51,6 +51,222 @@ export const en: TranslationDictionary = {
     captureSuccess: 'PNG snapshot saved.',
     captureError: 'Could not capture frame.',
   },
+  edu: {
+    menuButton: 'Learn',
+    menuTitle: 'Explore & Learn',
+    closeAria: 'Close panel',
+    hzToggleLabel: 'Kopparapu HZ band',
+    compare: {
+      navTitle: 'Compare Mode',
+      navDesc: 'Side-by-side size, gravity, atmosphere & HZ.',
+      title: 'Compare Worlds',
+      subtitle: 'Pick any two stars, planets, or major moons across all 4 systems.',
+      worldA: 'World A',
+      worldB: 'World B',
+      weightInputLabel: 'Earth wt (kg)',
+      visualScaleTitle: 'Diameter ratio',
+      modes: {
+        auto: 'Auto',
+        relative: 'Relative',
+        split: 'Split / Zoom',
+      },
+      extremeWarningSplit: (ratio: string) =>
+        `Extreme ratio (${ratio}×): switched to Split / Zoom so the smaller world stays visible.`,
+      extremeWarningRelative: (ratio: string) =>
+        `Extreme ratio (${ratio}×): smaller body floored at minimum legible size.`,
+      metricHeader: 'Metric',
+      metricDiameter: 'Diameter',
+      metricGravity: 'Surface gravity',
+      metricWeight: (kg: string) => `Weight (${kg} kg)`,
+      metricTemp: 'Temperature',
+      metricPressure: 'Surface pressure',
+      metricAtmo: 'Atmosphere',
+      metricOrbitPeriod: 'Orbital period',
+      metricRotation: 'Sidereal rotation',
+      metricDistance: 'Semi-major axis',
+      metricHz: 'Kopparapu HZ',
+      atmoNone: 'None / unmeasured',
+      hzConservative: 'Inside Conservative HZ',
+      hzOptimisticOnly: 'Optimistic HZ only',
+      hzOutside: 'Outside HZ',
+    },
+    scale: {
+      navTitle: 'True Scale Check',
+      navDesc: 'Linear vs log orbits & TRAPPIST-1 vs Mercury.',
+      title: 'True Scale Reality Check',
+      subtitle: 'Uncompressed orbital distances revealing why 3D orreries compress scale.',
+      presets: {
+        'trappist-vs-mercury': 'TRAPPIST-1 vs Mercury',
+        'solar-inner': 'Solar System (Inner)',
+        'solar-full': 'Solar System (30 AU)',
+      },
+      modes: {
+        linear: 'Linear',
+        log: 'Logarithmic',
+      },
+      axisLabel: 'Scale',
+      statSunAuTitle: 'Sun diameters in 1 AU',
+      statSunAuDesc: 'At true scale the Sun is a tiny speck compared to Earth’s orbit.',
+      statTrappistTitle: 'Fits inside Mercury',
+      statTrappistDesc: 'All 7 TRAPPIST-1 orbits fit easily inside Mercury’s path.',
+      statLightTitle: 'TRAPPIST-1b → 1h light time',
+      statLightDesc: (mercuryMin: string) =>
+        `Seconds across TRAPPIST-1 vs ${mercuryMin} min from Sun to Mercury.`,
+      whyCompressed:
+        'Without compressing radii and orbital spacing, planets would vanish beneath a single pixel and stars would look like distant dots.',
+    },
+    tour: {
+      navTitle: 'Guided Tour',
+      navDesc: '3 curated bilingual tours with smooth camera jumps.',
+      title: 'Guided Tours',
+      pickPrompt: 'Choose a short tour to explore curated worlds:',
+      allTours: 'All tours',
+      stepsUnit: 'steps',
+      prev: 'Previous',
+      next: 'Next',
+      finish: 'Finish',
+      tours: {
+        'grand-tour': {
+          title: 'Grand Tour of Sol',
+          desc: 'From the Sun through Mercury’s ellipse to Saturn’s icy rings.',
+        },
+        'habitable-hunt': {
+          title: 'Habitable Zone Hunt',
+          desc: 'Compare temperate worlds across Sol, TRAPPIST-1, Kepler-186, and Proxima.',
+        },
+        'trappist-compact': {
+          title: 'Compact TRAPPIST-1',
+          desc: 'Seven Earth-sized planets plus JWST findings on 1b, 1c, and 1d.',
+        },
+      },
+      steps: {
+        'gt-sol': {
+          title: 'The Sun (G2V)',
+          body: 'Holds 99.86% of the Solar System’s mass and sets the Kopparapu habitable zone.',
+        },
+        'gt-mercury': {
+          title: 'Mercury’s Eccentric Path',
+          body: 'With eccentricity e = 0.2056, Mercury swings dramatically faster at perihelion than aphelion.',
+        },
+        'gt-earth': {
+          title: 'Earth — Our Reference',
+          body: '1 AU away with a 1-bar N₂/O₂ atmosphere and stabilizing Moon inside the conservative HZ.',
+        },
+        'gt-mars': {
+          title: 'Mars on the Outer Edge',
+          body: 'Still inside the Sun’s conservative HZ boundary, though its thin 0.006-bar CO₂ air leaves it cold.',
+        },
+        'gt-jupiter': {
+          title: 'Jupiter & Galilean Moons',
+          body: 'Our largest gas giant hosts 115 confirmed moons, including ocean-world candidate Europa.',
+        },
+        'gt-saturn': {
+          title: 'Saturn’s Ice Rings',
+          body: 'Encircled by crystalline water-ice rings and 293 confirmed moons (NASA 2026), led by Titan.',
+        },
+        'hh-earth': {
+          title: 'Earth Baseline',
+          body: 'Our benchmark for liquid surface water at 1.0 AU inside the conservative HZ.',
+        },
+        'hh-mars': {
+          title: 'Mars — Atmosphere Matters',
+          body: 'Location inside the HZ is not enough without sufficient greenhouse pressure.',
+        },
+        'hh-t1e': {
+          title: 'TRAPPIST-1e',
+          body: 'Prime temperate target inside the conservative HZ with density closely resembling Earth.',
+        },
+        'hh-t1f': {
+          title: 'TRAPPIST-1f',
+          body: 'Cooler water-rich world in the outer half of TRAPPIST-1’s conservative HZ.',
+        },
+        'hh-k186f': {
+          title: 'Kepler-186f',
+          body: 'First validated Earth-sized planet found in another star’s HZ; mass remains modeled/estimated.',
+        },
+        'hh-proxb': {
+          title: 'Proxima b',
+          body: 'Closest known exoplanet (4.25 ly) in the HZ of a flare-active M5.5Ve red dwarf.',
+        },
+        'tc-star': {
+          title: 'An Ultra-Cool Dwarf',
+          body: 'At 2,566 K, TRAPPIST-1 is clamped to 2,600 K in Kopparapu’s polynomial model.',
+        },
+        'tc-1b': {
+          title: 'TRAPPIST-1b (JWST)',
+          body: 'JWST MIRI observations (Greene et al., 2023) point to bare dark rock with no thick atmosphere.',
+        },
+        'tc-1c': {
+          title: 'TRAPPIST-1c (JWST)',
+          body: 'JWST 15 µm data (Zieba et al., 2023) rule out a thick Venus-like CO₂ envelope.',
+        },
+        'tc-1d': {
+          title: 'TRAPPIST-1d (Optimistic HZ)',
+          body: 'Sits inside the optimistic HZ only (outside conservative). JWST NIRSpec largely disfavors a thick Earth-like air.',
+        },
+        'tc-1e': {
+          title: 'TRAPPIST-1e (Conservative HZ)',
+          body: 'Orbits firmly within the conservative HZ every 6.1 days — a top astrobiology target.',
+        },
+        'tc-1h': {
+          title: 'TRAPPIST-1h',
+          body: 'Outermost world at 0.0619 AU — still far closer to its star than Mercury is to the Sun.',
+        },
+      },
+    },
+    challenges: {
+      navTitle: 'Mini-Challenges',
+      navDesc: '8 live exploration tasks checked against real data.',
+      title: 'Exploration Challenges',
+      resetAria: 'Reset challenge progress',
+      allDone: 'All 8 challenges completed! Great astronomical sleuthing.',
+      showHint: 'Show hint',
+      hideHint: 'Hide hint',
+      goToSystem: 'Switch system',
+      items: {
+        'mercury-perihelion': {
+          title: '1. Catch Mercury at Perihelion',
+          prompt: 'Focus Mercury and jump to Perihelion to see speed peak above 56 km/s.',
+          hint: 'Select Mercury in the Solar System, then click Perihelion on the bottom dock.',
+        },
+        'trappist-conservative-hz': {
+          title: '2. TRAPPIST-1 Conservative HZ',
+          prompt: 'Focus any TRAPPIST-1 world inside the Conservative Kopparapu HZ.',
+          hint: 'Check TRAPPIST-1e, 1f, or 1g inside the green band.',
+        },
+        'trappist-optimistic-only': {
+          title: '3. Optimistic-Only Border World',
+          prompt: 'Find the TRAPPIST-1 planet inside the Optimistic HZ but outside Conservative.',
+          hint: 'Toggle HZ to Optimistic in Learn and inspect TRAPPIST-1d.',
+        },
+        'proxima-confirmed-espresso': {
+          title: '4. VLT/ESPRESSO Sub-Earth',
+          prompt: 'Focus the confirmed lightweight sub-Earth around Proxima Centauri.',
+          hint: 'Switch to Proxima Centauri and click Proxima d.',
+        },
+        'proxima-candidate-rings': {
+          title: '5. Disputed Candidate & Rings',
+          prompt: 'Find the unconfirmed candidate world shown with hypothetical rings.',
+          hint: 'In Proxima Centauri, look for the outer cold candidate: Proxima c.',
+        },
+        'jupiter-icy-moon': {
+          title: '6. Home of Icy Europa',
+          prompt: 'Focus the Solar System giant that hosts the Galilean ice moon Europa.',
+          hint: 'Click Jupiter in the Solar System to inspect its 4 modeled moons.',
+        },
+        'use-true-scale': {
+          title: '7. Reality-Check Scale',
+          prompt: 'Open True Scale Check and view TRAPPIST-1 vs Mercury.',
+          hint: 'Open Learn → True Scale Check.',
+        },
+        'use-compare-mode': {
+          title: '8. Cross-System Comparison',
+          prompt: 'Open Compare Mode and compare two worlds from different star systems.',
+          hint: 'Open Learn → Compare Mode (default Earth vs TRAPPIST-1e works!).',
+        },
+      },
+    },
+  },
   contextLost: {
     title: 'Graphics context paused',
     message:

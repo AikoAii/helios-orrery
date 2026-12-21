@@ -142,3 +142,24 @@ test('en and id dictionaries cover 100% of systems, stars, planets, moons, missi
     }
   }
 });
+
+import { GUIDED_TOURS } from '../data/tours';
+import { CHALLENGES } from '../data/challenges';
+
+test('en and id dictionaries cover 100% of guided tours, steps, and challenges', () => {
+  for (const [localeName, dict] of [
+    ['en', en],
+    ['id', id],
+  ] as const) {
+    for (const tour of GUIDED_TOURS) {
+      assert.ok(dict.edu.tour.tours[tour.id], `${localeName}: missing tour ${tour.id}`);
+      for (const step of tour.steps) {
+        assert.ok(dict.edu.tour.steps[step.id], `${localeName}: missing tour step ${step.id}`);
+      }
+    }
+    for (const ch of CHALLENGES) {
+      assert.ok(dict.edu.challenges.items[ch.id], `${localeName}: missing challenge ${ch.id}`);
+    }
+  }
+});
+

@@ -88,6 +88,94 @@ export interface TranslationDictionary {
     captureSuccess: string;
     captureError: string;
   };
+  edu: {
+    menuButton: string;
+    menuTitle: string;
+    closeAria: string;
+    hzToggleLabel: string;
+    compare: {
+      navTitle: string;
+      navDesc: string;
+      title: string;
+      subtitle: string;
+      worldA: string;
+      worldB: string;
+      weightInputLabel: string;
+      visualScaleTitle: string;
+      modes: {
+        auto: string;
+        relative: string;
+        split: string;
+      };
+      extremeWarningSplit: (ratio: string) => string;
+      extremeWarningRelative: (ratio: string) => string;
+      metricHeader: string;
+      metricDiameter: string;
+      metricGravity: string;
+      metricWeight: (kg: string) => string;
+      metricTemp: string;
+      metricPressure: string;
+      metricAtmo: string;
+      metricOrbitPeriod: string;
+      metricRotation: string;
+      metricDistance: string;
+      metricHz: string;
+      atmoNone: string;
+      hzConservative: string;
+      hzOptimisticOnly: string;
+      hzOutside: string;
+    };
+    scale: {
+      navTitle: string;
+      navDesc: string;
+      title: string;
+      subtitle: string;
+      presets: {
+        'trappist-vs-mercury': string;
+        'solar-inner': string;
+        'solar-full': string;
+      };
+      modes: {
+        linear: string;
+        log: string;
+      };
+      axisLabel: string;
+      statSunAuTitle: string;
+      statSunAuDesc: string;
+      statTrappistTitle: string;
+      statTrappistDesc: string;
+      statLightTitle: string;
+      statLightDesc: (mercuryMin: string) => string;
+      whyCompressed: string;
+    };
+    tour: {
+      navTitle: string;
+      navDesc: string;
+      title: string;
+      pickPrompt: string;
+      allTours: string;
+      stepsUnit: string;
+      prev: string;
+      next: string;
+      finish: string;
+      tours: Record<
+        'grand-tour' | 'habitable-hunt' | 'trappist-compact',
+        { title: string; desc: string }
+      >;
+      steps: Record<string, { title: string; body: string }>;
+    };
+    challenges: {
+      navTitle: string;
+      navDesc: string;
+      title: string;
+      resetAria: string;
+      allDone: string;
+      showHint: string;
+      hideHint: string;
+      goToSystem: string;
+      items: Record<string, { title: string; prompt: string; hint: string }>;
+    };
+  };
   contextLost: {
     title: string;
     message: string;
