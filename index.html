@@ -3,19 +3,109 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Helios Orrery — 3D Solar System &amp; Exoplanet Atlas</title>
-    <meta name="description" content="Interactive 3D solar system and exoplanet orbital orrery with adjustable time-scale playback, damped planet focus camera transitions, and live Keplerian telemetry cards." />
-    <meta property="og:title" content="Helios Orrery — 3D Solar System &amp; Exoplanet Atlas" />
-    <meta property="og:description" content="Interactive 3D solar system and exoplanet orbital orrery with adjustable time-scale playback, damped planet focus camera transitions, and live Keplerian telemetry cards." />
+    <title>Helios Orrery — 3D Solar System &amp; Exoplanet Orrery</title>
+    <meta
+      name="description"
+      content="Interactive 3D Solar System and exoplanet orrery exploring Sol, TRAPPIST-1, Kepler-186, and Proxima Centauri with Keplerian mechanics and bilingual EN/ID UI."
+    />
+    <meta name="robots" content="index, follow" />
+    <meta name="author" content="AikoAii" />
+    <meta name="theme-color" content="#05070c" />
+    <link rel="canonical" href="https://helios-orrery.vercel.app/" />
+
+    <!-- Icons & Web App Manifest -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+
+    <!-- OpenGraph -->
     <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Helios Orrery" />
+    <meta property="og:title" content="Helios Orrery — 3D Solar System &amp; Exoplanet Orrery" />
+    <meta
+      property="og:description"
+      content="Interactive 3D Solar System and exoplanet orrery exploring Sol, TRAPPIST-1, Kepler-186, and Proxima Centauri with Keplerian mechanics and bilingual EN/ID UI."
+    />
+    <meta property="og:url" content="https://helios-orrery.vercel.app/" />
+    <meta property="og:image" content="https://helios-orrery.vercel.app/og-image.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="Helios Orrery astrometric preview showing tilted brass Keplerian orbits around a golden star"
+    />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:locale:alternate" content="id_ID" />
+
+    <!-- Twitter / X Cards -->
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Helios Orrery — 3D Solar System &amp; Exoplanet Orrery" />
+    <meta
+      name="twitter:description"
+      content="Interactive 3D Solar System and exoplanet orrery exploring Sol, TRAPPIST-1, Kepler-186, and Proxima Centauri with Keplerian mechanics and bilingual EN/ID UI."
+    />
+    <meta name="twitter:image" content="https://helios-orrery.vercel.app/og-image.png" />
+    <meta
+      name="twitter:image:alt"
+      content="Helios Orrery astrometric preview showing tilted brass Keplerian orbits around a golden star"
+    />
+
+    <!-- Structured Data (JSON-LD) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "Helios Orrery",
+        "url": "https://helios-orrery.vercel.app/",
+        "description": "Interactive 3D Solar System and exoplanet orrery exploring Sol, TRAPPIST-1, Kepler-186, and Proxima Centauri with Keplerian mechanics, Kopparapu habitable zones, and bilingual EN/ID support.",
+        "applicationCategory": "EducationalApplication",
+        "operatingSystem": "Any (WebGL browser)",
+        "inLanguage": ["en", "id"],
+        "isAccessibleForFree": true,
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "author": {
+          "@type": "Person",
+          "name": "AikoAii",
+          "url": "https://github.com/AikoAii"
+        },
+        "codeRepository": "https://github.com/AikoAii/helios-orrery",
+        "image": "https://helios-orrery.vercel.app/og-image.png",
+        "featureList": [
+          "Interactive 3D visualization of Sol, TRAPPIST-1, Kepler-186, and Proxima Centauri",
+          "Keplerian orbital solver with vis-viva velocity telemetry",
+          "Kopparapu et al. (2013/2014) Conservative and Optimistic habitable zone bands",
+          "Compare Mode, True Scale Overlay, Guided Tour, and Mini-Challenge",
+          "Bilingual English and Indonesian interface",
+          "Procedural WebGL textures and opt-in Web Audio API soundscape",
+          "Shareable URL deep-links and watermarked PNG capture"
+        ]
+      }
+    </script>
+
+    <!-- Fonts (with system fallbacks) -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Outfit:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Outfit:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
   </head>
   <body>
+    <noscript>
+      <div style="background:#05070c;color:#e2e8f0;font-family:system-ui,sans-serif;padding:2rem;text-align:center;min-height:100vh;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:0.75rem;">
+        <h1 style="margin:0;font-size:1.5rem;color:#f3cf80;">Helios Orrery</h1>
+        <p style="margin:0;max-width:34rem;line-height:1.5;color:#cbd5e1;">
+          Helios Orrery requires JavaScript and a WebGL-capable browser to render interactive 3D orbits for Sol, TRAPPIST-1, Kepler-186, and Proxima Centauri.
+        </p>
+        <a href="https://github.com/AikoAii/helios-orrery" style="color:#e2b866;">View source on GitHub</a>
+      </div>
+    </noscript>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
-

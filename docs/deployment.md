@@ -1,6 +1,6 @@
 # Panduan Deployment (Vercel)
 
-Helios Orrery adalah aplikasi web statis murni berbasis **Vite** (*single-page application*). Tidak memerlukan backend, database, maupun *environment variable* rahasia untuk dijalankan di produksi.
+Helios Orrery adalah aplikasi web statis murni berbasis **Vite** (*single-page application*). Aplikasi tidak memerlukan backend, database, maupun *environment variable* rahasia untuk produksi.
 
 ---
 
@@ -21,10 +21,10 @@ Helios Orrery adalah aplikasi web statis murni berbasis **Vite** (*single-page a
 
 ### Opsi A — Melalui Dashboard GitHub → Vercel (Disarankan)
 
-1. Push repositori ke GitHub (`https://github.com/AikoAii/helios-orrery.git`).
+1. Push repositori ke GitHub (`https://github.com/AikoAii/helios-orrery`).
 2. Masuk ke Vercel Dashboard → **Add New…** → **Project**.
-3. Pilih repositori `helios-orrery`. Vercel akan otomatis membaca `vercel.json` dan mengatur preset **Vite** (`npm run build` → `dist`).
-4. Klik **Deploy**. Setiap *push* ke branch utama akan membangun ulang situs secara otomatis.
+3. Pilih repositori `helios-orrery`. Vercel membaca `vercel.json` secara otomatis (`npm run build` → `dist`).
+4. Klik **Deploy**. Setiap *push* ke branch utama memicu build produksi baru.
 
 ### Opsi B — Melalui Vercel CLI (Opsional)
 
@@ -36,28 +36,42 @@ vercel --prod     # deployment produksi
 
 ---
 
+## Domain Kustom
+
+URL produksi bawaan yang digunakan untuk tag `canonical`, OpenGraph, `sitemap.xml`, `robots.txt`, dan `llms.txt` adalah **`https://helios-orrery.vercel.app`**. Apabila menggunakan domain lain, perbarui URL tersebut pada:
+
+- `index.html`
+- `package.json` (`homepage`)
+- `public/robots.txt`
+- `public/sitemap.xml`
+- `public/llms.txt`
+- `public/og-image.png` (teks URL footer opsional)
+
+---
+
 ## Penjelasan `vercel.json`
 
 | Aturan | Tujuan |
 | --- | --- |
-| `rewrites`: `"/((?!assets/).*)"` → `"/index.html"` | Mendukung *deep-link* dan navigasi SPA tanpa menangkap file statis di dalam `/assets/`. |
-| `Cache-Control` `/assets/(.*)` → `public, max-age=31536000, immutable` | Bundle JS/CSS ber-*hash* disimpan cache selama 1 tahun penuh secara aman. |
-| `Cache-Control` `/index.html` → `public, max-age=0, must-revalidate` | Memastikan browser selalu memuat indeks terbaru setelah rilis baru. |
-| `X-Content-Type-Options: nosniff` | Mencegah *MIME-type sniffing*. |
-| `Referrer-Policy: strict-origin-when-cross-origin` | Membatasi pengiriman header `Referer` lintas origin. |
-| `Permissions-Policy: camera=(), microphone=(), geolocation=()` | Menonaktifkan izin sensor yang tidak dipakai aplikasi. |
+| `rewrites` | Mengarahkan rute SPA ke `/index.html` sekaligus mengecualikan `/assets/`, `robots.txt`, `sitemap.xml`, `llms.txt`, `site.webmanifest`, `favicon.svg`, `favicon.ico`, serta ekstensi aset statis (`.png`, `.jpg`, `.jpeg`, `.svg`, `.webp`, `.woff2`, `.xml`, `.txt`, `.json`). |
+| `/assets/(.*)` | `Cache-Control: public, max-age=31536000, immutable` untuk bundle JS/CSS ber-*hash*. |
+| `/index.html` | `Cache-Control: public, max-age=0, must-revalidate` agar rilis baru selalu segera dimuat. |
+| `/robots.txt`, `/sitemap.xml` | `Cache-Control: public, max-age=3600`. |
+| `/llms.txt` | `Cache-Control: public, max-age=3600` dan `Content-Type: text/plain; charset=utf-8`. |
+| `/site.webmanifest` | `Cache-Control: public, max-age=3600` dan `Content-Type: application/manifest+json; charset=utf-8`. |
+| Ikon & `og-image.png` | `Cache-Control: public, max-age=86400, must-revalidate`. |
+| Header keamanan global | `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, dan `Permissions-Policy: camera=(), microphone=(), geolocation=()`. |
 
 ---
 
-## Checklist *Smoke-Check* Pasca-Deploy
+## Daftar Periksa Pasca-Deploy
 
-- [ ] Buka URL utama dan pastikan kanvas 3D **Sol** tampil tanpa error di konsol browser.
+- [ ] Pastikan kanvas 3D **Sol** tampil normal tanpa error konsol dan aset statis (`/favicon.svg`, `/site.webmanifest`, `/robots.txt`, `/sitemap.xml`, `/llms.txt`, `/og-image.png`) mengembalikan HTTP `200`.
 - [ ] Uji *deep-link*:
   ```text
   ?sys=trappist-1&body=trappist-1e&lang=en&hz=optimistic
   ```
-  Pastikan sistem **TRAPPIST-1**, fokus **TRAPPIST-1e**, bahasa **EN**, dan pita HZ **Optimistic** aktif otomatis.
-- [ ] Periksa tata letak responsif pada viewport **`1280×720`** (desktop) dan **`390×844`** (mobile).
-- [ ] Ubah preset kualitas (misalnya dari `Otomatis (Sedang)` ke `Rendah` atau `Tinggi`) dan pastikan perubahan berlaku tanpa me-reset fokus/epoch.
-- [ ] Klik fitur **Share / Capture PNG** dan pastikan hasil gambar solid (bukan transparan/hitam kosong) lengkap dengan watermark.
-- [ ] Pastikan audio default dalam kondisi **`muted`** saat halaman pertama kali dibuka, aktif setelah interaksi tombol mute, dan otomatis *suspend* saat berpindah tab lalu kembali lagi.
+- [ ] Periksa tampilan pada viewport **`1280×720`** (desktop) dan **`390×844`** (mobile).
+- [ ] Ubah preset kualitas (misalnya dari `Otomatis (Sedang)` ke `Rendah` atau `Tinggi`) dan pastikan perubahan berlaku tanpa mereset fokus/epoch.
+- [ ] Uji fitur **Share / Capture PNG** untuk memastikan hasil gambar solid lengkap dengan watermark.
+- [ ] Pastikan audio default dalam kondisi **`muted`**, aktif setelah interaksi pengguna, dan otomatis *suspend* saat tab disembunyikan.

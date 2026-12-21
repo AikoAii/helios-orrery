@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Helios Orrery">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="50%" r="70%">
+      <stop offset="0%" stop-color="#0d1424" />
+      <stop offset="100%" stop-color="#05070c" />
+    </radialGradient>
+    <radialGradient id="sunGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffe7a6" stop-opacity="0.95" />
+      <stop offset="45%" stop-color="#f3cf80" stop-opacity="0.55" />
+      <stop offset="100%" stop-color="#f3cf80" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="url(#bg)" />
+  <rect x="2" y="2" width="60" height="60" rx="12" fill="none" stroke="#e2b866" stroke-opacity="0.24" stroke-width="1" />
+  <circle cx="32" cy="32" r="21" fill="none" stroke="#e2b866" stroke-opacity="0.55" stroke-width="1.5" />
+  <ellipse cx="32" cy="32" rx="23" ry="10.5" transform="rotate(-24 32 32)" fill="none" stroke="#e2b866" stroke-width="1.6" />
+  <circle cx="32" cy="32" r="15" fill="url(#sunGlow)" />
+  <circle cx="32" cy="32" r="6.5" fill="#f3cf80" />
+  <circle cx="32" cy="32" r="4.2" fill="#ffeab0" />
+  <circle cx="51" cy="24" r="3.4" fill="#5fb6df" />
+  <circle cx="17" cy="46" r="2.6" fill="#6fd3a0" />
+</svg>

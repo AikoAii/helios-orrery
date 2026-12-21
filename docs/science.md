@@ -1,6 +1,6 @@
 # Model Ilmiah & Sumber Data
 
-Dokumen ini menjelaskan model matematika orbit, definisi pita Zona Layak Huni (**Kopparapu et al., 2013/2014**), katalog sumber resmi yang tercatat di `src/data/starSystems.ts`, serta keterbatasan visual dan daftar verifikasi manual.
+Dokumen ini menjelaskan model matematika orbit, definisi pita Zona Layak Huni (**Kopparapu et al., 2013/2014**), katalog sumber resmi di `src/data/starSystems.ts`, serta asumsi dan catatan pembaruan referensi.
 
 ---
 
@@ -8,16 +8,16 @@ Dokumen ini menjelaskan model matematika orbit, definisi pita Zona Layak Huni (*
 
 1. **Persamaan Kepler (Newton-Raphson)**
    $$M = E - e \sin E$$
-   Diselesaikan dengan fungsi `solveKepler(meanAnomalyRad, eccentricity)` dengan batas $e \in [0, 0{,}98)$, ambang konvergensi `1e-9`, dan maksimum 16 iterasi.
+   Diselesaikan dengan fungsi `solveKepler(meanAnomalyRad, eccentricity)` pada rentang $e \in [0, 0{,}98)$, ambang konvergensi `1e-9`, dan maksimum 16 iterasi.
 2. **Kecepatan Orbit (*vis-viva*)**
    $$v = v_{\oplus} \sqrt{M_{\star} \left(\frac{2}{r} - \frac{1}{a}\right)}$$
    Dinyatakan dalam `km/s` menggunakan kecepatan orbit rata-rata Bumi `29,7846918 km/s` serta jarak $r$ dan sumbu semi-mayor $a$ dalam **AU**.
 3. **Lompat Peristiwa *Perihelion* / *Aphelion***
-   Dihitung secara analitik menuju anomali rata-rata $M = 0$ (*perihelion*) atau $M = \pi$ (*aphelion*) terdekat di masa depan, termasuk penanganan aman untuk orbit hampir lingkaran ($e \approx 0$).
+   Dihitung secara analitik menuju anomali rata-rata $M = 0$ (*perihelion*) atau $M = \pi$ (*aphelion*) terdekat di masa depan, dengan penanganan aman untuk orbit hampir lingkaran ($e \approx 0$).
 4. **Rotasi Aksial Deterministik**
-   Dihitung murni dari `epochDays` dan `rotationPeriodHours` lewat `computeDeterministicAxialAngleRad` (`src/three/qualityPresets.ts`), sehingga posisi rotasi konsisten saat jeda, putar balik, maupun lompat tanggal. Tanda negatif dipertahankan untuk rotasi *retrograde* (misalnya **Venus** dan **Uranus**), dengan kompresi periode sangat lambat (batas atas 14 hari visual) agar gerak tetap terbaca.
+   Dihitung murni dari `epochDays` dan `rotationPeriodHours` lewat `computeDeterministicAxialAngleRad` (`src/three/qualityPresets.ts`), sehingga orientasi rotasi tetap konsisten saat jeda, putar balik, maupun lompat tanggal. Arah negatif dipertahankan untuk rotasi *retrograde* (misalnya **Venus** dan **Uranus**), dengan kompresi periode sangat lambat (batas atas 14 hari visual) agar gerak tetap terbaca.
 5. **Pemisahan Periode Bulan Fisika vs Visual**
-   Data bulan di `src/data/starSystems.ts` memisahkan `orbitalPeriodDays` (nilai fisika untuk telemetri) dari `visualOrbitPeriodDays` (laju animasi 3D agar tidak berkedip pada skala waktu tinggi).
+   Data bulan di `src/data/starSystems.ts` memisahkan `orbitalPeriodDays` (nilai fisika untuk telemetri) dari `visualOrbitPeriodDays` (laju animasi 3D agar tetap halus pada skala waktu tinggi).
 
 ---
 
@@ -29,9 +29,9 @@ $$S_{\text{eff}} = S_{\text{eff},\odot} + a T_{\star} + b T_{\star}^2 + c T_{\st
 
 - **Domain valid suhu**: `2.600 K ≤ T_eff ≤ 7.200 K` (bintang di luar rentang di-*clamp* dengan penanda `wasClamped: true`).
 - **Mode bawaan**: **`conservative`** (*Runaway Greenhouse* – *Maximum Greenhouse*).
-- **Mode alternatif**: **`optimistic`** (*Recent Venus* – *Early Mars*), dapat diaktifkan lewat menu **`Edukasi`** atau parameter URL `?hz=optimistic`.
+- **Mode alternatif**: **`optimistic`** (*Recent Venus* – *Early Mars*), dapat diaktifkan melalui menu **`Edukasi`** atau parameter URL `?hz=optimistic`.
 
-### Koefisien Polinomial di Kode
+### Koefisien Polinomial
 
 | Batas | $S_{\text{eff},\odot}$ | $a$ | $b$ | $c$ | $d$ |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -40,7 +40,7 @@ $$S_{\text{eff}} = S_{\text{eff},\odot} + a T_{\star} + b T_{\star}^2 + c T_{\st
 | `maximumGreenhouse` (Konservatif luar) | `0.3507` | `5.9578e-5` | `1.6707e-9` | `-3.0058e-12` | `-5.1925e-16` |
 | `earlyMars` (Optimistis luar) | `0.3207` | `5.5479e-5` | `1.5258e-9` | `-2.8740e-12` | `-5.0116e-16` |
 
-### Hasil Terverifikasi untuk 4 Sistem Bintang
+### Ringkasan 4 Sistem Bintang
 
 | Sistem | Kelas | $T_{\text{eff}}$ | $L / L_{\odot}$ | $M / M_{\odot}$ | Planet | HZ Konservatif (AU) | HZ Optimistis (AU) | *Clamped*? |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | :---: |
@@ -55,7 +55,7 @@ Total katalog: **4 sistem bintang**, **23 planet**, **8 bulan termodelkan**, dan
 
 ## Sumber Referensi Resmi (`verifiedDate: 2026-12-20`)
 
-Seluruh referensi berikut dikutip langsung dari objek sumber di `src/data/starSystems.ts`:
+Seluruh referensi berikut tercatat langsung pada objek sumber di `src/data/starSystems.ts`:
 
 | # | Sumber | Tahun | URL / DOI Kanonik |
 | --- | --- | :---: | --- |
@@ -73,13 +73,14 @@ Seluruh referensi berikut dikutip langsung dari objek sumber di `src/data/starSy
 
 ---
 
-## Keterbatasan & Daftar Cek Manual
+## Keterbatasan & Pembaruan Referensi
 
-- **Skala visual non-linear**: radius bintang/planet dan jarak orbit dipetakan lewat fungsi *piecewise* agar dapat dilihat bersamaan di satu layar. Gunakan *True Scale Overlay* untuk perbandingan proporsi sejati.
-- **Kecepatan wahana pembanding**: `VOYAGER_1_SPEED_KMS = 17,0 km/s` merupakan kecepatan jelajah (*cruise*), sedangkan `PARKER_PEAK_SPEED_KMS = 192,0 km/s` adalah **kecepatan puncak saat perihelion dekat Matahari** — bukan kecepatan jelajah konstan antarbintang.
+- **Model Keplerian ideal**: posisi orbit dihitung dari model dua benda tanpa perturbasi N-benda, presesi, maupun nutasi, sehingga berbeda dari efemeris waktu nyata seperti JPL Horizons.
+- **Skala visual non-linear**: radius bintang/planet dan jarak orbit dipetakan lewat fungsi *piecewise* agar dapat dilihat bersamaan di satu layar. Gunakan *True Scale Overlay* dan *Compare Mode* untuk perbandingan proporsi sejati.
+- **Kecepatan wahana pembanding**: `VOYAGER_1_SPEED_KMS = 17,0 km/s` menyatakan kecepatan jelajah (*cruise*), sedangkan `PARKER_PEAK_SPEED_KMS = 192,0 km/s` adalah **kecepatan puncak saat perihelion dekat Matahari**.
 - **Status kandidat `Proxima c`**: ditandai sebagai `candidate` (*disputed / unconfirmed*); studi lanjutan masih memperdebatkan apakah sinyalnya berasal dari planet atau aktivitas bintang.
-- **Aproksimasi *Equinox / Solstice***: tombol preset musim dihitung sebagai aproksimasi terhadap model orbit Keplerian tanpa koreksi presesi/nutasi maupun perturbasi benda banyak.
-- **Daftar cek manual yang perlu diaudit berkala**:
-  1. Memastikan keempat himpunan koefisien Kopparapu (`recentVenus`, `runawayGreenhouse`, `maximumGreenhouse`, `earlyMars`) berasal dari satu tabel konsisten (erratum 2013 vs revisi 2014).
-  2. Memverifikasi ulang jumlah satelit terbaru Jupiter & Saturnus langsung pada halaman tabel satelit resmi NASA JPL SSD saat katalog diperbarui.
-  3. Memastikan `BASE_EPOCH_MS` (`2026-12-20T00:00:00Z`) dan rentang sanitasi URL (`1900-01-01` s.d. `2200-01-01` UTC) selaras bila katalog beralih ke epoch standar baru.
+- **Aproksimasi *Equinox / Solstice***: tombol preset musim merupakan aproksimasi terhadap model Keplerian.
+- **Catatan pemeliharaan katalog**:
+  - Konsistensi keempat koefisien Kopparapu terhadap satu tabel referensi tunggal (erratum 2013 vs revisi 2014) ditinjau saat memperbarui parameter bintang.
+  - Angka jumlah satelit alami Jupiter dan Saturnus disinkronkan secara berkala mengikuti tabel resmi NASA JPL SSD.
+  - `BASE_EPOCH_MS` (`2026-12-20T00:00:00Z`) dan rentang tanggal URL (`1900-01-01` s.d. `2200-01-01` UTC) dapat diperbarui saat beralih ke epoch standar baru.

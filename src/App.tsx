@@ -968,7 +968,7 @@ export default function App() {
         onSelectResult={handleSelectSearchResult}
       />
 
-      {/* Phase 4B Educational Overlays & Modals */}
+      {/* Educational overlays & modals */}
       <CompareModal
         open={compareOpen}
         systems={STAR_SYSTEMS}

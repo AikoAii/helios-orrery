@@ -1,0 +1,26 @@
+{
+  "name": "Helios Orrery",
+  "short_name": "Helios",
+  "description": "Interactive 3D Solar System and exoplanet orrery featuring Keplerian mechanics, Kopparapu habitable zones, and bilingual EN/ID support.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#05070c",
+  "theme_color": "#05070c",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    },
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
