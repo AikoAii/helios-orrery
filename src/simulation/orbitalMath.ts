@@ -1,11 +1,79 @@
-import type { OrbitalElements, OrbitalStatePoint } from '../types/orrery';
+import type { HabitableZoneMode, OrbitalElements, OrbitalStatePoint } from '../types/orrery';
 
-/** Standard gravitational parameter of the Sun in AU^3 * km^2 / s^2 equivalent for vis-viva */
+/** Standard gravitational parameter constants and reference speeds */
 const EARTH_ORBITAL_SPEED_KMS = 29.7846918;
 const AU_IN_KM = 149_597_870.7;
 const SPEED_OF_LIGHT_KMS = 299_792.458;
+const LIGHT_YEAR_IN_KM = 9_460_730_472_580.8;
+const SECONDS_PER_YEAR = 365.25 * 86_400;
 const DEG_TO_RAD = Math.PI / 180;
 const TWO_PI = Math.PI * 2;
+
+export const EARTH_GRAVITY_MS2 = 9.80665;
+/** Voyager 1 cruise speed relative to the Sun (~61,000 km/h, NASA Science) */
+export const VOYAGER_1_SPEED_KMS = 17.0;
+/** Parker Solar Probe peak perihelion speed (~692,000 km/h, NASA Science — not a cruise speed) */
+export const PARKER_PEAK_SPEED_KMS = 192.0;
+
+/**
+ * Kopparapu et al. (2013/2014) polynomial coefficients relative to T_sun = 5780 K.
+ * Valid domain: 2600 K <= T_eff <= 7200 K.
+ * - Conservative HZ: Runaway Greenhouse (inner) to Maximum Greenhouse (outer).
+ * - Optimistic HZ: Recent Venus (inner) to Early Mars (outer).
+ */
+export const KOPPARAPU_SOLAR_TEMP_K = 5780;
+export const KOPPARAPU_TEMP_MIN_K = 2600;
+export const KOPPARAPU_TEMP_MAX_K = 7200;
+export const DEFAULT_HZ_MODE: HabitableZoneMode = 'conservative';
+
+interface HZLimitCoefficients {
+  seffSun: number;
+  a: number;
+  b: number;
+  c: number;
+  d: number;
+}
+
+export const KOPPARAPU_HZ_COEFFICIENTS: Record<
+  'recentVenus' | 'runawayGreenhouse' | 'maximumGreenhouse' | 'earlyMars',
+  HZLimitCoefficients
+> = {
+  recentVenus: {
+    seffSun: 1.7763,
+    a: 1.4336e-4,
+    b: 3.3954e-8,
+    c: -7.6364e-12,
+    d: -1.1950e-15,
+  },
+  runawayGreenhouse: {
+    seffSun: 1.1072,
+    a: 1.3322e-4,
+    b: 1.5800e-8,
+    c: -8.3080e-12,
+    d: -1.9313e-15,
+  },
+  maximumGreenhouse: {
+    seffSun: 0.3507,
+    a: 5.9578e-5,
+    b: 1.6707e-9,
+    c: -3.0058e-12,
+    d: -5.1925e-16,
+  },
+  earlyMars: {
+    seffSun: 0.3207,
+    a: 5.5479e-5,
+    b: 1.5258e-9,
+    c: -2.8740e-12,
+    d: -5.0116e-16,
+  },
+};
+
+function computeSeff(coeff: HZLimitCoefficients, tStar: number): number {
+  const t2 = tStar * tStar;
+  const t3 = t2 * tStar;
+  const t4 = t2 * t2;
+  return coeff.seffSun + coeff.a * tStar + coeff.b * t2 + coeff.c * t3 + coeff.d * t4;
+}
 
 export function normalizeAngleRad(angle: number): number {
   const wrapped = angle % TWO_PI;
@@ -184,19 +252,88 @@ export function generateOrbitCurvePoints(
 }
 
 /**
- * Computes conservative habitable zone boundaries (AU) using stellar luminosity.
- * Based on Kopparapu et al. (2013) scaling around runaway greenhouse & maximum greenhouse.
+ * Computes both Conservative (Runaway Greenhouse – Maximum Greenhouse) and
+ * Optimistic (Recent Venus – Early Mars) habitable zone boundaries in AU
+ * using Kopparapu et al. (2013/2014) stellar-temperature polynomials.
+ * Stars outside [2600 K, 7200 K] are clamped with `wasClamped: true`.
  */
-export function computeHabitableZoneAU(luminositySolar: number): {
+export function computeHabitableZoneComparison(
+  luminositySolar: number,
+  effectiveTempK = KOPPARAPU_SOLAR_TEMP_K,
+): {
+  conservative: { innerAU: number; outerAU: number };
+  optimistic: { innerAU: number; outerAU: number };
+  optimalAU: number;
+  clampedTempK: number;
+  wasClamped: boolean;
+} {
+  const L = Math.max(luminositySolar, 1e-6);
+  const clampedTempK = Math.max(
+    KOPPARAPU_TEMP_MIN_K,
+    Math.min(KOPPARAPU_TEMP_MAX_K, effectiveTempK),
+  );
+  const wasClamped = clampedTempK !== effectiveTempK;
+  const tStar = clampedTempK - KOPPARAPU_SOLAR_TEMP_K;
+
+  const seffRecentVenus = computeSeff(KOPPARAPU_HZ_COEFFICIENTS.recentVenus, tStar);
+  const seffRunaway = computeSeff(KOPPARAPU_HZ_COEFFICIENTS.runawayGreenhouse, tStar);
+  const seffMaxGH = computeSeff(KOPPARAPU_HZ_COEFFICIENTS.maximumGreenhouse, tStar);
+  const seffEarlyMars = computeSeff(KOPPARAPU_HZ_COEFFICIENTS.earlyMars, tStar);
+
+  return {
+    conservative: {
+      innerAU: Math.sqrt(L / Math.max(seffRunaway, 1e-6)),
+      outerAU: Math.sqrt(L / Math.max(seffMaxGH, 1e-6)),
+    },
+    optimistic: {
+      innerAU: Math.sqrt(L / Math.max(seffRecentVenus, 1e-6)),
+      outerAU: Math.sqrt(L / Math.max(seffEarlyMars, 1e-6)),
+    },
+    optimalAU: Math.sqrt(L),
+    clampedTempK,
+    wasClamped,
+  };
+}
+
+/**
+ * Computes habitable zone boundaries (AU) using Kopparapu et al. (2013/2014).
+ * Defaults to `mode = 'conservative'` (Runaway Greenhouse – Maximum Greenhouse)
+ * and `effectiveTempK = 5780` (Sun) when omitted for backwards compatibility.
+ */
+export function computeHabitableZoneAU(
+  luminositySolar: number,
+  effectiveTempK = KOPPARAPU_SOLAR_TEMP_K,
+  mode: HabitableZoneMode = DEFAULT_HZ_MODE,
+): {
   innerAU: number;
   outerAU: number;
   optimalAU: number;
+  mode: HabitableZoneMode;
+  wasClamped: boolean;
 } {
-  const L = Math.max(luminositySolar, 1e-6);
-  const innerAU = Math.sqrt(L / 1.1);
-  const outerAU = Math.sqrt(L / 0.53);
-  const optimalAU = Math.sqrt(L);
-  return { innerAU, outerAU, optimalAU };
+  const result = computeHabitableZoneComparison(luminositySolar, effectiveTempK);
+  const bounds = result[mode];
+  return {
+    innerAU: bounds.innerAU,
+    outerAU: bounds.outerAU,
+    optimalAU: result.optimalAU,
+    mode,
+    wasClamped: result.wasClamped,
+  };
+}
+
+/**
+ * Computes surface/reference gravity relative to Earth (g / g_earth).
+ */
+export function computeRelativeGravity(gravityMS2: number): number {
+  return Math.max(0, gravityMS2) / EARTH_GRAVITY_MS2;
+}
+
+/**
+ * Computes equivalent weight in kg for a given Earth weight (kg).
+ */
+export function computeRelativeWeightKg(earthWeightKg: number, gravityMS2: number): number {
+  return Math.max(0, earthWeightKg) * computeRelativeGravity(gravityMS2);
 }
 
 /**
@@ -204,6 +341,27 @@ export function computeHabitableZoneAU(luminositySolar: number): {
  */
 export function computeLightTimeMinutes(distanceAU: number): number {
   return (distanceAU * AU_IN_KM) / SPEED_OF_LIGHT_KMS / 60;
+}
+
+/**
+ * Estimates straight-line travel time in Julian years for an interstellar distance (light-years)
+ * at a constant spacecraft speed (km/s).
+ */
+export function computeTravelTimeYears(distanceLightYears: number, speedKmS: number): number {
+  if (distanceLightYears <= 0) return 0;
+  const safeSpeed = Math.max(speedKmS, 1e-6);
+  const distanceKm = distanceLightYears * LIGHT_YEAR_IN_KM;
+  return distanceKm / safeSpeed / SECONDS_PER_YEAR;
+}
+
+/**
+ * Estimates straight-line travel time in Earth days for an interplanetary distance (AU)
+ * at a constant spacecraft speed (km/s).
+ */
+export function computeDistanceTravelTimeDays(distanceAU: number, speedKmS: number): number {
+  if (distanceAU <= 0) return 0;
+  const safeSpeed = Math.max(speedKmS, 1e-6);
+  return (distanceAU * AU_IN_KM) / safeSpeed / 86_400;
 }
 
 /**

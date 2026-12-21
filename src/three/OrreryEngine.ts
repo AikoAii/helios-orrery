@@ -538,8 +538,12 @@ export class OrreryEngine {
 
     this.systemGroup.add(starGroup);
 
-    // 3. Habitable Zone Annulus
-    const hzAU = computeHabitableZoneAU(system.star.luminositySolar);
+    // 3. Habitable Zone Annulus (Kopparapu 2013/2014 Conservative: Runaway GH - Max GH)
+    const hzAU = computeHabitableZoneAU(
+      system.star.luminositySolar,
+      system.star.temperatureK,
+      'conservative',
+    );
     const hzInner = Math.max(system.star.visualRadius * 1.55, system.hzVisualMapper(hzAU.innerAU));
     const hzOuter = Math.max(hzInner + 2.5, system.hzVisualMapper(hzAU.outerAU));
     const hzGeo = this.trackDisposable(createHabitableZoneGeometry(hzInner, hzOuter, 128));
@@ -943,9 +947,9 @@ export class OrreryEngine {
         p.cloudMesh.rotation.y += spinDir * (spinRate * 1.18) * deltaSec;
       }
 
-      // Orbit moons around parent planet
+      // Orbit moons around parent planet using visually compressed period
       for (const m of p.moons) {
-        const period = m.def.orbitalPeriodDays;
+        const period = m.def.visualOrbitPeriodDays;
         const incRad = THREE.MathUtils.degToRad(m.def.inclinationDeg);
         const angle =
           THREE.MathUtils.degToRad(m.def.initialAngleDeg) +

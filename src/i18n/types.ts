@@ -1,4 +1,10 @@
-import type { HabitabilityStatus } from '../types/orrery';
+import type {
+  DetectionMethod,
+  HabitabilityStatus,
+  HabitableZoneMode,
+  InteriorLayerId,
+  VerificationStatus,
+} from '../types/orrery';
 
 export type Locale = 'id' | 'en';
 
@@ -22,6 +28,10 @@ export interface LocalizedPlanetEntry {
   summary: string;
   discovery: string;
   notable: string;
+  sizeAnalogy: string;
+  funFact: string;
+  ringComposition?: string;
+  uncertaintyNote?: string;
 }
 
 export interface LocalizedMoonEntry {
@@ -88,6 +98,9 @@ export interface TranslationDictionary {
     effectiveTemp: string;
     hzInnerEdge: string;
     hzOuterEdge: string;
+    hzModelLabel: string;
+    hzMode: Record<HabitableZoneMode, string>;
+    hzClampedNote: string;
     constellation: string;
     modeledPlanets: string;
     radialDistance: string;
@@ -98,6 +111,7 @@ export interface TranslationDictionary {
     orbitalPeriod: string;
     inclination: string;
     radiusMass: string;
+    massEstimated: string;
     equilibriumTemp: string;
     tiltLabel: string;
     modeledMoons: string;
@@ -118,6 +132,9 @@ export interface TranslationDictionary {
       deg: string;
     };
     habitability: Record<HabitabilityStatus, string>;
+    status: Record<VerificationStatus, string>;
+    detectionMethods: Record<DetectionMethod, string>;
+    interiorLayers: Record<InteriorLayerId, string>;
   };
   timeScale: {
     paused: string;
@@ -131,5 +148,6 @@ export interface TranslationDictionary {
     stars: Record<string, LocalizedStarEntry>;
     planets: Record<string, LocalizedPlanetEntry>;
     moons: Record<string, LocalizedMoonEntry>;
+    missions: Record<string, string>;
   };
 }

@@ -12,6 +12,57 @@ export type StarSpectralClass = 'G2V' | 'M8V' | 'M1V' | 'M5.5Ve';
 
 export type HabitabilityStatus = 'habitable' | 'inner-edge' | 'outer-edge' | 'too-hot' | 'too-cold';
 
+export type HabitableZoneMode = 'conservative' | 'optimistic';
+
+export type VerificationStatus = 'confirmed' | 'candidate' | 'estimated';
+
+export type DetectionMethod =
+  | 'antiquity'
+  | 'reference'
+  | 'visual'
+  | 'prediction'
+  | 'transit'
+  | 'radial-velocity';
+
+export type InteriorLayerId =
+  | 'inner-core'
+  | 'outer-core'
+  | 'core'
+  | 'mantle'
+  | 'metallic-hydrogen'
+  | 'liquid-hydrogen'
+  | 'ice-mantle'
+  | 'crust'
+  | 'ocean'
+  | 'atmosphere';
+
+export interface SourceReference {
+  sourceName: string;
+  sourceUrl: string;
+  catalogYear: string;
+  verifiedDate: string;
+}
+
+export interface AtmosphereGasEntry {
+  gas: string;
+  pct: number;
+  trace?: boolean;
+}
+
+export interface InteriorLayer {
+  layerId: InteriorLayerId;
+  /** Fractional radius from center [0..1] (outer boundary of layer) */
+  radiusFraction: number;
+  color: string;
+}
+
+export interface MissionReference {
+  id: string;
+  name: string;
+  agency: string;
+  year: string;
+}
+
 export interface OrbitalElements {
   /** Semi-major axis in AU */
   semiMajorAxisAU: number;
@@ -36,7 +87,10 @@ export interface MoonDefinition {
   name: string;
   radius: number;
   visualDistance: number;
+  /** True physical sidereal orbital period in Earth days (negative = retrograde) */
   orbitalPeriodDays: number;
+  /** Visually compressed period used only by the 3D renderer for readable motion */
+  visualOrbitPeriodDays: number;
   inclinationDeg: number;
   initialAngleDeg: number;
   color: string;
@@ -57,18 +111,30 @@ export interface PlanetDefinition {
   name: string;
   classification: string;
   kind: PlanetKind;
+  status: VerificationStatus;
+  massStatus?: VerificationStatus;
   /** Visual radius in Three.js units */
   visualRadius: number;
   /** Physical radius relative to Earth radii */
   radiusEarth: number;
   /** Physical mass relative to Earth masses */
   massEarth: number;
+  /** Surface or 1-bar reference gravity in m/s² */
+  gravityMS2: number;
+  /** Mean surface pressure in bar (null for gas/ice giants with no solid surface) */
+  surfacePressureBar: number | null;
   /** Equilibrium or mean surface temperature in Kelvin */
   temperatureK: number;
+  /** Mean surface or 1-bar temperature in Celsius (when available) */
+  surfaceTempMeanC?: number;
+  /** Observed surface or upper-cloud temperature range [minC, maxC] */
+  surfaceTempRangeC?: [number, number];
   /** Axial tilt (obliquity) in degrees */
   axialTiltDeg: number;
   /** Sidereal rotation period in hours (negative = retrograde) */
   rotationPeriodHours: number;
+  /** Solar day length in hours (null when tidally locked or unmeasured) */
+  solarDayHours: number | null;
   /** Visual palette for procedural canvas textures */
   palette: {
     primary: string;
@@ -81,6 +147,10 @@ export interface PlanetDefinition {
   orbitColor: string;
   /** Atmospheric rim scattering intensity (0 = none) */
   atmosphereIntensity: number;
+  /** Atmospheric composition by volume (empty array = airless/unknown) */
+  atmosphereComposition: AtmosphereGasEntry[];
+  /** Approximate internal structure for 2D cutaway diagrams */
+  interiorLayers: InteriorLayer[];
   /** Optional planetary ring system */
   rings?: RingDefinition;
   /** Keplerian orbital elements */
@@ -89,18 +159,29 @@ export interface PlanetDefinition {
   moons: MoonDefinition[];
   /** Habitability assessment relative to host star */
   habitability: HabitabilityStatus;
-  /** Concise scientific summary for telemetry card */
+  /** Detection or discovery method */
+  detectionMethod: DetectionMethod;
+  /** Discovery year (null for antiquity / Earth reference) */
+  discoveryYear: number | null;
+  /** Discoverer credit */
+  discoverer: string;
+  /** Concise scientific summary (English baseline) */
   summary: string;
-  /** Discovery year or note */
+  /** Discovery year or note (English baseline) */
   discovery: string;
-  /** Notable physical/orbital feature */
+  /** Notable physical/orbital feature (English baseline) */
   notable: string;
+  /** Real spacecraft/telescope missions associated with this world */
+  missions: MissionReference[];
+  /** Verified primary source references */
+  sources: SourceReference[];
 }
 
 export interface StarDefinition {
   id: string;
   name: string;
   spectralClass: StarSpectralClass;
+  status: VerificationStatus;
   /** Mass relative to Sun (used in vis-viva equation) */
   massSolar: number;
   /** Luminosity relative to Sun (used for habitable zone) */
@@ -115,6 +196,7 @@ export interface StarDefinition {
   coronaColor: string;
   distanceLightYears: number;
   summary: string;
+  sources: SourceReference[];
 }
 
 export interface AsteroidBeltConfig {

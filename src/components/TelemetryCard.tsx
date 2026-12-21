@@ -67,7 +67,11 @@ export function TelemetryCard({
   const systemText = t.catalog.systems[system.id];
 
   if (isStar) {
-    const hz = computeHabitableZoneAU(system.star.luminositySolar);
+    const hz = computeHabitableZoneAU(
+      system.star.luminositySolar,
+      system.star.temperatureK,
+      'conservative',
+    );
     const starText = t.catalog.stars[system.star.id];
     const starName = starText?.name ?? system.star.name;
     return (
@@ -142,6 +146,7 @@ export function TelemetryCard({
             label={t.telemetry.hzInnerEdge}
             value={formatFixed(hz.innerAU, hz.innerAU < 0.1 ? 4 : 2)}
             unit={t.telemetry.units.au}
+            sub={`${t.telemetry.hzModelLabel} · ${t.telemetry.hzMode[hz.mode]}`}
           />
           <MetricCell
             label={t.telemetry.hzOuterEdge}
@@ -152,6 +157,11 @@ export function TelemetryCard({
 
         <div className="px-4 py-3 space-y-2 text-xs leading-relaxed text-slate-300">
           <p>{starText?.summary ?? system.star.summary}</p>
+          {hz.wasClamped && (
+            <p className="text-[11px] text-amber-300/90 leading-snug">
+              {t.telemetry.hzClampedNote}
+            </p>
+          )}
           <p className="text-slate-400">
             {t.telemetry.constellation}:{' '}
             <span className="text-slate-200">
@@ -205,6 +215,12 @@ export function TelemetryCard({
           <p className="text-xs text-slate-400 mt-0.5 leading-snug">
             {planetText?.classification ?? planet.classification} ·{' '}
             <span className={hzColor}>{hzLabel}</span>
+            {planet.status !== 'confirmed' && (
+              <>
+                {' '}
+                · <span className="text-amber-300">{t.telemetry.status[planet.status]}</span>
+              </>
+            )}
           </p>
         </div>
         <div className="flex items-center gap-0.5 shrink-0">
@@ -301,7 +317,7 @@ export function TelemetryCard({
           label={t.telemetry.radiusMass}
           value={formatFixed(planet.radiusEarth, 2)}
           unit={t.telemetry.units.earthRadius}
-          sub={`${formatFixed(planet.massEarth, planet.massEarth < 1 ? 3 : 2)} ${t.telemetry.units.earthMass}`}
+          sub={`${formatFixed(planet.massEarth, planet.massEarth < 1 ? 3 : 2)} ${t.telemetry.units.earthMass}${planet.massStatus === 'estimated' ? ` (${t.telemetry.massEstimated})` : ''}`}
         />
         <MetricCell
           label={t.telemetry.equilibriumTemp}

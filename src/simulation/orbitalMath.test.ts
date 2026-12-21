@@ -7,11 +7,20 @@ import {
   computeOrbitalPosition,
   generateOrbitCurvePoints,
   computeHabitableZoneAU,
+  computeHabitableZoneComparison,
   computeLightTimeMinutes,
+  computeRelativeGravity,
+  computeRelativeWeightKg,
+  computeTravelTimeYears,
+  computeDistanceTravelTimeDays,
+  EARTH_GRAVITY_MS2,
+  VOYAGER_1_SPEED_KMS,
+  PARKER_PEAK_SPEED_KMS,
   formatEpochDate,
   formatTimeScale,
   createPiecewiseVisualMapper,
 } from './orbitalMath';
+import { STAR_SYSTEMS } from '../data/starSystems';
 
 test('solveKepler satisfies M = E - e * sin(E) across eccentricities', () => {
   const eccentricities = [0, 0.0167, 0.2056, 0.5, 0.85];
@@ -117,4 +126,94 @@ test('createPiecewiseVisualMapper interpolates smoothly between knots', () => {
   assert.equal(map(0.5), 10);
   assert.equal(map(1), 20);
   assert.equal(map(3), 30);
+});
+
+test('Kopparapu HZ comparison nests conservative inside optimistic across all 4 star systems', () => {
+  for (const sys of STAR_SYSTEMS) {
+    const cmp = computeHabitableZoneComparison(sys.star.luminositySolar, sys.star.temperatureK);
+    assert.ok(
+      cmp.optimistic.innerAU < cmp.conservative.innerAU,
+      `${sys.id}: optimistic inner should sit closer than conservative inner`,
+    );
+    assert.ok(
+      cmp.conservative.innerAU < cmp.conservative.outerAU,
+      `${sys.id}: conservative inner should be less than outer`,
+    );
+    assert.ok(
+      cmp.conservative.outerAU < cmp.optimistic.outerAU,
+      `${sys.id}: conservative outer should sit inside optimistic outer`,
+    );
+
+    const defaultHz = computeHabitableZoneAU(sys.star.luminositySolar, sys.star.temperatureK);
+    assert.equal(defaultHz.mode, 'conservative');
+    assert.equal(defaultHz.innerAU, cmp.conservative.innerAU);
+    assert.equal(defaultHz.outerAU, cmp.conservative.outerAU);
+
+    if (sys.id === 'trappist-1') {
+      assert.equal(cmp.wasClamped, true);
+      assert.equal(cmp.clampedTempK, 2600);
+    } else {
+      assert.equal(cmp.wasClamped, false);
+    }
+  }
+});
+
+test('relative gravity, weight, and travel-time helpers produce physical estimates', () => {
+  assert.ok(Math.abs(computeRelativeGravity(EARTH_GRAVITY_MS2) - 1.0) < 1e-6);
+  assert.ok(Math.abs(computeRelativeWeightKg(70, 3.7) - 26.41) < 0.05);
+
+  const voyagerProximaYr = computeTravelTimeYears(4.2465, VOYAGER_1_SPEED_KMS);
+  const parkerProximaYr = computeTravelTimeYears(4.2465, PARKER_PEAK_SPEED_KMS);
+  assert.ok(
+    voyagerProximaYr > 74_000 && voyagerProximaYr < 76_000,
+    `Unexpected Voyager 1 Proxima time: ${voyagerProximaYr}`,
+  );
+  assert.ok(
+    parkerProximaYr > 6_500 && parkerProximaYr < 6_800,
+    `Unexpected Parker peak Proxima time: ${parkerProximaYr}`,
+  );
+  assert.equal(computeTravelTimeYears(0, VOYAGER_1_SPEED_KMS), 0);
+
+  const auDays = computeDistanceTravelTimeDays(1.0, VOYAGER_1_SPEED_KMS);
+  assert.ok(auDays > 100 && auDays < 103, `Unexpected 1 AU travel time: ${auDays}`);
+});
+
+test('STAR_SYSTEMS separates true vs visual moon periods and tracks verification statuses', () => {
+  const expectedPeriods: Record<string, number> = {
+    moon: 27.322,
+    phobos: 0.319,
+    io: 1.769,
+    europa: 3.551,
+    ganymede: 7.155,
+    callisto: 16.689,
+    titan: 15.945,
+    triton: -5.877,
+  };
+
+  let seenMoons = 0;
+  for (const sys of STAR_SYSTEMS) {
+    for (const planet of sys.planets) {
+      for (const moon of planet.moons) {
+        seenMoons += 1;
+        assert.ok(Number.isFinite(moon.orbitalPeriodDays) && moon.orbitalPeriodDays !== 0);
+        assert.ok(Number.isFinite(moon.visualOrbitPeriodDays) && moon.visualOrbitPeriodDays !== 0);
+        assert.equal(
+          Math.sign(moon.orbitalPeriodDays),
+          Math.sign(moon.visualOrbitPeriodDays),
+          `${moon.id}: visual direction must match true prograde/retrograde direction`,
+        );
+        if (moon.id in expectedPeriods) {
+          assert.equal(moon.orbitalPeriodDays, expectedPeriods[moon.id]);
+        }
+      }
+    }
+  }
+  assert.equal(seenMoons, Object.keys(expectedPeriods).length);
+
+  const kepler186f = STAR_SYSTEMS.flatMap((s) => s.planets).find((p) => p.id === 'kepler-186f');
+  const proximaD = STAR_SYSTEMS.flatMap((s) => s.planets).find((p) => p.id === 'proxima-d');
+  const proximaC = STAR_SYSTEMS.flatMap((s) => s.planets).find((p) => p.id === 'proxima-c');
+  assert.equal(kepler186f?.massStatus, 'estimated');
+  assert.equal(proximaD?.status, 'confirmed');
+  assert.equal(proximaC?.status, 'candidate');
 });

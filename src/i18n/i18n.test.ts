@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { STAR_SYSTEMS } from '../data/starSystems';
 import { en } from './dictionaries/en';
 import { id } from './dictionaries/id';
 import {
@@ -82,15 +83,62 @@ test('formatNumber, formatFixed, and formatSignedFixed respect id-ID and en-US s
   assert.equal(formatSignedFixed(0, 0, 'id'), '0');
 });
 
-test('formatTimeScaleLocale and formatEpochDateLocale format per locale', () => {
+test('formatTimeScaleLocale and formatEpochDateLocale format per locale with SI second symbols', () => {
   assert.equal(formatTimeScaleLocale(0, 'en', en.timeScale), 'Paused');
   assert.equal(formatTimeScaleLocale(0, 'id', id.timeScale), 'Dijeda');
   assert.equal(formatTimeScaleLocale(0.5, 'en', en.timeScale), '12.0 hr/s');
-  assert.equal(formatTimeScaleLocale(0.5, 'id', id.timeScale), '12,0 jam/d');
-  assert.equal(formatTimeScaleLocale(-730.5, 'id', id.timeScale), '-2,00 thn/d');
+  assert.equal(formatTimeScaleLocale(0.5, 'id', id.timeScale), '12,0 jam/dtk');
+  assert.equal(formatTimeScaleLocale(-730.5, 'id', id.timeScale), '-2,00 thn/dtk');
+
+  assert.equal(id.telemetry.units.au, 'AU');
+  assert.equal(id.telemetry.units.kmS, 'km/s');
+  assert.equal(id.telemetry.semiMajorAxis, 'Sumbu semi-mayor');
+  assert.equal(id.telemetry.eccentricity, 'Eksentrisitas orbit');
+  assert.equal(id.telemetry.habitability['inner-edge'], 'Tepi dalam zona layak huni');
 
   const enDate = formatEpochDateLocale(0, 'en');
   const idDate = formatEpochDateLocale(0, 'id');
   assert.ok(enDate.includes('2026') && enDate.includes('20'), `Unexpected en date: ${enDate}`);
   assert.ok(idDate.includes('2026') && idDate.includes('20'), `Unexpected id date: ${idDate}`);
+});
+
+test('en and id dictionaries cover 100% of systems, stars, planets, moons, missions, and enums', () => {
+  for (const [localeName, dict] of [
+    ['en', en],
+    ['id', id],
+  ] as const) {
+    for (const sys of STAR_SYSTEMS) {
+      assert.ok(dict.catalog.systems[sys.id], `${localeName}: missing system ${sys.id}`);
+      assert.ok(dict.catalog.stars[sys.star.id], `${localeName}: missing star ${sys.star.id}`);
+      for (const planet of sys.planets) {
+        const pEntry = dict.catalog.planets[planet.id];
+        assert.ok(pEntry, `${localeName}: missing planet ${planet.id}`);
+        assert.ok(pEntry.sizeAnalogy.trim().length > 0, `${localeName}: missing sizeAnalogy for ${planet.id}`);
+        assert.ok(pEntry.funFact.trim().length > 0, `${localeName}: missing funFact for ${planet.id}`);
+        assert.ok(
+          dict.telemetry.status[planet.status],
+          `${localeName}: missing status ${planet.status}`,
+        );
+        assert.ok(
+          dict.telemetry.detectionMethods[planet.detectionMethod],
+          `${localeName}: missing detectionMethod ${planet.detectionMethod}`,
+        );
+        for (const layer of planet.interiorLayers) {
+          assert.ok(
+            dict.telemetry.interiorLayers[layer.layerId],
+            `${localeName}: missing interiorLayer ${layer.layerId}`,
+          );
+        }
+        for (const moon of planet.moons) {
+          assert.ok(dict.catalog.moons[moon.id], `${localeName}: missing moon ${moon.id}`);
+        }
+        for (const mission of planet.missions) {
+          assert.ok(
+            dict.catalog.missions[mission.id],
+            `${localeName}: missing mission ${mission.id}`,
+          );
+        }
+      }
+    }
+  }
 });
