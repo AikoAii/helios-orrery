@@ -19,6 +19,13 @@ import {
   formatEpochDate,
   formatTimeScale,
   createPiecewiseVisualMapper,
+  J2000_EPOCH_DAYS,
+  MIN_EPOCH_DAYS,
+  MAX_EPOCH_DAYS,
+  computeLiveEpochDays,
+  parseIsoDateToEpochDays,
+  computeNextApsideEpochDays,
+  computeNextEquinoxSolsticeEpochDays,
 } from './orbitalMath';
 import { STAR_SYSTEMS } from '../data/starSystems';
 
@@ -217,3 +224,78 @@ test('STAR_SYSTEMS separates true vs visual moon periods and tracks verification
   assert.equal(proximaD?.status, 'confirmed');
   assert.equal(proximaC?.status, 'candidate');
 });
+
+test('J2000_EPOCH_DAYS and computeLiveEpochDays produce valid clamped epoch offsets', () => {
+  assert.equal(formatEpochDate(J2000_EPOCH_DAYS), '2000-01-01');
+  assert.equal(computeLiveEpochDays(Date.UTC(2026, 11, 20, 0, 0, 0)), 0);
+  assert.equal(computeLiveEpochDays(Date.UTC(1800, 0, 1, 0, 0, 0)), MIN_EPOCH_DAYS);
+  assert.equal(computeLiveEpochDays(Date.UTC(2300, 0, 1, 0, 0, 0)), MAX_EPOCH_DAYS);
+  assert.ok(Number.isFinite(computeLiveEpochDays()));
+});
+
+test('parseIsoDateToEpochDays validates calendar dates and range bounds strictly', () => {
+  assert.equal(parseIsoDateToEpochDays('2026-12-20'), 0);
+  assert.equal(formatEpochDate(parseIsoDateToEpochDays('2000-01-01') ?? NaN), '2000-01-01');
+  assert.equal(parseIsoDateToEpochDays('2026-02-31'), null);
+  assert.equal(parseIsoDateToEpochDays('2026-99-99'), null);
+  assert.equal(parseIsoDateToEpochDays('1899-12-31'), null);
+  assert.equal(parseIsoDateToEpochDays('2200-01-02'), null);
+  assert.equal(parseIsoDateToEpochDays('NaN'), null);
+  assert.equal(parseIsoDateToEpochDays(''), null);
+  assert.equal(parseIsoDateToEpochDays('2026-12-20T00:00:00Z'), null);
+});
+
+test('computeNextApsideEpochDays advances forward to perihelion/aphelion and handles circular orbits', () => {
+  const sol = STAR_SYSTEMS.find((s) => s.id === 'solar-system');
+  const mercury = sol?.planets.find((p) => p.id === 'mercury');
+  assert.ok(sol && mercury);
+
+  const periJump = computeNextApsideEpochDays(mercury.orbit, 0, 'perihelion');
+  const apheJump = computeNextApsideEpochDays(mercury.orbit, 0, 'aphelion');
+
+  assert.ok(periJump.epochDays > 0);
+  assert.ok(apheJump.epochDays > 0);
+  assert.equal(periJump.isNearCircular, false);
+  assert.equal(apheJump.isNearCircular, false);
+
+  const periState = computeOrbitalPosition(mercury.orbit, periJump.epochDays, sol.star.massSolar);
+  const apheState = computeOrbitalPosition(mercury.orbit, apheJump.epochDays, sol.star.massSolar);
+
+  // True anomaly near 0 (or 2*pi) at perihelion, near pi at aphelion
+  const periAngleError = Math.min(
+    periState.trueAnomalyRad,
+    Math.abs(Math.PI * 2 - periState.trueAnomalyRad),
+  );
+  const apheAngleError = Math.abs(apheState.trueAnomalyRad - Math.PI);
+  assert.ok(periAngleError < 1e-4, `Perihelion anomaly error too large: ${periAngleError}`);
+  assert.ok(apheAngleError < 1e-4, `Aphelion anomaly error too large: ${apheAngleError}`);
+  assert.ok(periState.velocityKmS > apheState.velocityKmS);
+  assert.ok(periState.distanceAU < apheState.distanceAU);
+
+  // Jumping from exact perihelion must still advance strictly forward by ~1 orbital period
+  const nextPeri = computeNextApsideEpochDays(mercury.orbit, periJump.epochDays, 'perihelion');
+  assert.ok(Math.abs(nextPeri.deltaDays - mercury.orbit.orbitalPeriodDays) < 1e-3);
+
+  // Near-circular orbit (e = 0) stays finite and flags isNearCircular
+  const circular = { ...mercury.orbit, eccentricity: 0 };
+  const circJump = computeNextApsideEpochDays(circular, 0, 'perihelion');
+  assert.equal(circJump.isNearCircular, true);
+  assert.ok(Number.isFinite(circJump.epochDays) && circJump.epochDays > 0);
+});
+
+test('computeNextEquinoxSolsticeEpochDays jumps strictly forward to approximate UTC dates', () => {
+  const mar = computeNextEquinoxSolsticeEpochDays(0, 'vernal-equinox');
+  const jun = computeNextEquinoxSolsticeEpochDays(0, 'summer-solstice');
+  const sep = computeNextEquinoxSolsticeEpochDays(0, 'autumn-equinox');
+  const dec = computeNextEquinoxSolsticeEpochDays(0, 'winter-solstice');
+
+  assert.equal(formatEpochDate(mar), '2027-03-20');
+  assert.equal(formatEpochDate(jun), '2027-06-21');
+  assert.equal(formatEpochDate(sep), '2027-09-22');
+  assert.equal(formatEpochDate(dec), '2026-12-21');
+
+  // When already at or past 2026-12-21T12:00Z, winter solstice advances to 2027-12-21
+  const nextDec = computeNextEquinoxSolsticeEpochDays(dec, 'winter-solstice');
+  assert.equal(formatEpochDate(nextDec), '2027-12-21');
+});
+

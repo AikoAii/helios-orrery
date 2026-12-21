@@ -8,8 +8,11 @@ import {
   computeOrbitalPosition,
   formatEpochDate,
   generateOrbitCurvePoints,
+  MAX_EPOCH_DAYS,
+  MIN_EPOCH_DAYS,
 } from '../simulation/orbitalMath';
 import type {
+  HabitableZoneMode,
   LiveTelemetrySnapshot,
   MoonDefinition,
   PlanetDefinition,
@@ -40,6 +43,12 @@ export interface LabelDescriptor {
   isStar?: boolean;
   isMoon?: boolean;
   parentId?: string;
+}
+
+export interface CaptureWatermark {
+  title: string;
+  subtitle: string;
+  dateLabel: string;
 }
 
 export interface OrreryCallbacks {
@@ -214,6 +223,7 @@ export class OrreryEngine {
   private showOrbits = true;
   private showLabels = true;
   private showHabitableZone = true;
+  private hzMode: HabitableZoneMode = 'conservative';
   private reduceMotion = false;
 
   // Camera transition state
@@ -549,11 +559,11 @@ export class OrreryEngine {
 
     this.systemGroup.add(starGroup);
 
-    // 3. Habitable Zone Annulus (Kopparapu 2013/2014 Conservative: Runaway GH - Max GH)
+    // 3. Habitable Zone Annulus (Kopparapu 2013/2014)
     const hzAU = computeHabitableZoneAU(
       system.star.luminositySolar,
       system.star.temperatureK,
-      'conservative',
+      this.hzMode,
     );
     const hzInner = Math.max(system.star.visualRadius * 1.55, system.hzVisualMapper(hzAU.innerAU));
     const hzOuter = Math.max(hzInner + 2.5, system.hzVisualMapper(hzAU.outerAU));
@@ -915,10 +925,103 @@ export class OrreryEngine {
     }
   }
 
-  public resetEpoch() {
-    this.epochDays = 0;
+  public setHabitableZoneMode(mode: HabitableZoneMode) {
+    if (this.hzMode === mode) return;
+    this.hzMode = mode;
+    if (!this.hzMesh) return;
+    const system = this.currentSystem;
+    const hzAU = computeHabitableZoneAU(
+      system.star.luminositySolar,
+      system.star.temperatureK,
+      this.hzMode,
+    );
+    const hzInner = Math.max(system.star.visualRadius * 1.55, system.hzVisualMapper(hzAU.innerAU));
+    const hzOuter = Math.max(hzInner + 2.5, system.hzVisualMapper(hzAU.outerAU));
+    const nextGeo = this.trackDisposable(createHabitableZoneGeometry(hzInner, hzOuter, 128));
+    this.hzMesh.geometry.dispose();
+    this.hzMesh.geometry = nextGeo;
+  }
+
+  public getEpochDays(): number {
+    return this.epochDays;
+  }
+
+  public setEpochDays(days: number) {
+    if (!Number.isFinite(days)) return;
+    this.epochDays = Math.max(MIN_EPOCH_DAYS, Math.min(MAX_EPOCH_DAYS, days));
     this.updateOrbits(0);
     this.emitTelemetry(true);
+  }
+
+  public resetEpoch() {
+    this.setEpochDays(0);
+  }
+
+  /**
+   * Captures the current 3D view into a PNG Blob.
+   * Renders synchronously and immediately copies pixels onto a temporary 2D canvas
+   * inside the same synchronous turn so async toBlob() never reads a cleared WebGL buffer.
+   */
+  public captureFrame(watermark?: CaptureWatermark): Promise<Blob | null> {
+    if (this.disposed) return Promise.resolve(null);
+    const srcCanvas = this.renderer.domElement;
+    const width = srcCanvas.width;
+    const height = srcCanvas.height;
+    if (width <= 0 || height <= 0) return Promise.resolve(null);
+
+    // Synchronous render + immediate 2D copy before returning control to the event loop
+    this.renderer.render(this.scene, this.camera);
+    const tempCanvas = document.createElement('canvas');
+    tempCanvas.width = width;
+    tempCanvas.height = height;
+    const ctx = tempCanvas.getContext('2d');
+    if (!ctx) return Promise.resolve(null);
+
+    ctx.drawImage(srcCanvas, 0, 0, width, height);
+
+    if (watermark) {
+      const scale = Math.max(1, Math.min(2, width / 1280));
+      const padX = Math.round(24 * scale);
+      const padY = Math.round(20 * scale);
+      const titlePx = Math.round(18 * scale);
+      const subPx = Math.round(12 * scale);
+
+      ctx.save();
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'bottom';
+
+      // Subtle dark scrim for guaranteed readability over bright stars or rings
+      const boxW = Math.round(270 * scale);
+      const boxH = Math.round(58 * scale);
+      ctx.fillStyle = 'rgba(5, 7, 12, 0.72)';
+      ctx.fillRect(width - padX - boxW, height - padY - boxH, boxW, boxH);
+
+      // Brass accent hairline along bottom edge of badge
+      ctx.fillStyle = '#e2b866';
+      ctx.fillRect(width - padX - boxW, height - padY - 2 * scale, boxW, 2 * scale);
+
+      const textX = width - padX - Math.round(12 * scale);
+      ctx.font = `600 ${titlePx}px "Outfit", system-ui, sans-serif`;
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillText(watermark.title, textX, height - padY - Math.round(27 * scale));
+
+      ctx.font = `500 ${subPx}px "JetBrains Mono", ui-monospace, monospace`;
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillText(
+        `${watermark.subtitle} · ${watermark.dateLabel}`,
+        textX,
+        height - padY - Math.round(10 * scale),
+      );
+      ctx.restore();
+    }
+
+    return new Promise<Blob | null>((resolve) => {
+      try {
+        tempCanvas.toBlob((blob) => resolve(blob), 'image/png');
+      } catch {
+        resolve(null);
+      }
+    });
   }
 
   public focusBody(bodyId: string | null) {

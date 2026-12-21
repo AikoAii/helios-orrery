@@ -37,6 +37,9 @@ const I18nContext = createContext<I18nContextValue | null>(null);
 
 function readInitialLocale(): Locale {
   try {
+    const params = new URLSearchParams(window.location.search);
+    const urlLang = params.get('lang')?.trim().toLowerCase();
+    if (urlLang === 'id' || urlLang === 'en') return urlLang;
     const stored = window.localStorage.getItem(LOCALE_STORAGE_KEY);
     return resolveInitialLocale(stored, window.navigator.language);
   } catch {

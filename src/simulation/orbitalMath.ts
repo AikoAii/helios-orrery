@@ -369,6 +369,116 @@ export function computeDistanceTravelTimeDays(distanceAU: number, speedKmS: numb
  */
 export const BASE_EPOCH_MS = Date.UTC(2026, 11, 20, 0, 0, 0);
 
+/** Astronomical J2000.0 epoch (2000-01-01T12:00:00Z) offset in Earth days from BASE_EPOCH_MS */
+export const J2000_EPOCH_DAYS = (Date.UTC(2000, 0, 1, 12, 0, 0) - BASE_EPOCH_MS) / 86_400_000;
+
+/** Safe calendar bounds for user/URL epoch sanitization (1900-01-01 to 2200-01-01 UTC) */
+export const MIN_EPOCH_DAYS = (Date.UTC(1900, 0, 1, 0, 0, 0) - BASE_EPOCH_MS) / 86_400_000;
+export const MAX_EPOCH_DAYS = (Date.UTC(2200, 0, 1, 0, 0, 0) - BASE_EPOCH_MS) / 86_400_000;
+
+export type EquinoxSolsticeEvent =
+  | 'vernal-equinox'
+  | 'summer-solstice'
+  | 'autumn-equinox'
+  | 'winter-solstice';
+
+/**
+ * Returns the epoch offset (in Earth days) for the provided timestamp (default: now).
+ */
+export function computeLiveEpochDays(nowMs = Date.now()): number {
+  const days = (nowMs - BASE_EPOCH_MS) / 86_400_000;
+  return Math.max(MIN_EPOCH_DAYS, Math.min(MAX_EPOCH_DAYS, days));
+}
+
+/**
+ * Strictly parses an ISO calendar date string (YYYY-MM-DD) into an epoch offset in Earth days.
+ * Rejects impossible calendar dates (e.g., 2026-02-31, 2026-99-99) and dates outside [1900, 2200].
+ */
+export function parseIsoDateToEpochDays(iso: string): number | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.trim());
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const ms = Date.UTC(year, month - 1, day, 0, 0, 0);
+  const check = new Date(ms);
+  if (
+    check.getUTCFullYear() !== year ||
+    check.getUTCMonth() !== month - 1 ||
+    check.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  const days = (ms - BASE_EPOCH_MS) / 86_400_000;
+  if (!Number.isFinite(days) || days < MIN_EPOCH_DAYS || days > MAX_EPOCH_DAYS) {
+    return null;
+  }
+  return days;
+}
+
+/**
+ * Computes the next upcoming Perihelion (M = 0) or Aphelion (M = pi) epoch offset
+ * moving forward from `currentEpochDays`. Safely handles near-circular orbits (e < 1e-4).
+ */
+export function computeNextApsideEpochDays(
+  elements: OrbitalElements,
+  currentEpochDays: number,
+  target: 'perihelion' | 'aphelion',
+  minAdvanceDays = 1e-4,
+): { epochDays: number; deltaDays: number; isNearCircular: boolean } {
+  const period = Math.max(elements.orbitalPeriodDays, 0.01);
+  const meanMotion = TWO_PI / period;
+  const currentMeanAnomaly = normalizeAngleRad(
+    elements.meanAnomalyAtEpochDeg * DEG_TO_RAD + meanMotion * currentEpochDays,
+  );
+  const targetMeanAnomaly = target === 'perihelion' ? 0 : Math.PI;
+  let deltaM = normalizeAngleRad(targetMeanAnomaly - currentMeanAnomaly);
+  let deltaDays = deltaM / meanMotion;
+
+  if (deltaDays < minAdvanceDays) {
+    deltaM += TWO_PI;
+    deltaDays = deltaM / meanMotion;
+  }
+
+  const nextEpochDays = Math.max(
+    MIN_EPOCH_DAYS,
+    Math.min(MAX_EPOCH_DAYS, currentEpochDays + deltaDays),
+  );
+
+  return {
+    epochDays: nextEpochDays,
+    deltaDays: nextEpochDays - currentEpochDays,
+    isNearCircular: elements.eccentricity < 1e-4,
+  };
+}
+
+/**
+ * Computes an approximate upcoming UTC Equinox or Solstice date (Mar 20, Jun 21, Sep 22, Dec 21)
+ * strictly after `currentEpochDays`. Clearly approximate relative to the ideal Keplerian model.
+ */
+export function computeNextEquinoxSolsticeEpochDays(
+  currentEpochDays: number,
+  event: EquinoxSolsticeEvent,
+): number {
+  const monthDay: Record<EquinoxSolsticeEvent, [number, number]> = {
+    'vernal-equinox': [2, 20],
+    'summer-solstice': [5, 21],
+    'autumn-equinox': [8, 22],
+    'winter-solstice': [11, 21],
+  };
+  const [month, day] = monthDay[event];
+  const currentMs = BASE_EPOCH_MS + currentEpochDays * 86_400_000;
+  const baseYear = new Date(currentMs).getUTCFullYear();
+
+  let candidateMs = Date.UTC(baseYear, month, day, 12, 0, 0);
+  if (candidateMs <= currentMs + 60_000) {
+    candidateMs = Date.UTC(baseYear + 1, month, day, 12, 0, 0);
+  }
+  const days = (candidateMs - BASE_EPOCH_MS) / 86_400_000;
+  return Math.max(MIN_EPOCH_DAYS, Math.min(MAX_EPOCH_DAYS, days));
+}
+
 /**
  * Formats an epoch offset (in Earth days) as an ISO calendar date string (YYYY-MM-DD).
  */

@@ -5,17 +5,57 @@ import { ControlDock } from './components/ControlDock';
 import { EpochReadout } from './components/EpochReadout';
 import { LabelOverlay } from './components/LabelOverlay';
 import { SettingsPopover } from './components/SettingsPopover';
+import { ShareMenu } from './components/ShareMenu';
 import { TelemetryCard } from './components/TelemetryCard';
 import { getStarSystemById, STAR_SYSTEMS } from './data/starSystems';
 import { useI18n } from './i18n';
+import {
+  computeLiveEpochDays,
+  computeNextApsideEpochDays,
+  computeNextEquinoxSolsticeEpochDays,
+  formatEpochDate,
+  J2000_EPOCH_DAYS,
+  type EquinoxSolsticeEvent,
+} from './simulation/orbitalMath';
 import { telemetryStore } from './state/telemetryStore';
 import { OrreryEngine, type LabelDescriptor } from './three/OrreryEngine';
+import type { HabitableZoneMode } from './types/orrery';
 import type { Rect } from './utils/labelLayout';
 import type { SearchCatalogItem } from './utils/searchCatalog';
+import { parseUrlState, serializeUrlState } from './utils/urlState';
 
-const INITIAL_SYSTEM = STAR_SYSTEMS[0];
+const INITIAL_URL_STATE =
+  typeof window !== 'undefined'
+    ? parseUrlState(window.location.search, STAR_SYSTEMS)
+    : parseUrlState('', STAR_SYSTEMS);
+const INITIAL_SYSTEM = getStarSystemById(INITIAL_URL_STATE.systemId);
 const REDUCE_MOTION_KEY = 'helios-orrery:reduce-motion';
 const HINT_DISMISSED_KEY = 'helios-orrery:hint-dismissed';
+
+async function copyTextWithFallback(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fall through to legacy textarea copy
+  }
+  try {
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', 'true');
+    area.style.position = 'fixed';
+    area.style.left = '-9999px';
+    document.body.appendChild(area);
+    area.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(area);
+    return ok;
+  } catch {
+    return false;
+  }
+}
 
 function readInitialReduceMotion(): boolean {
   try {
@@ -44,7 +84,7 @@ function toRect(el: HTMLElement | null): Rect | null {
 }
 
 export default function App() {
-  const { t } = useI18n();
+  const { locale, t, formatEpochDate: formatLocaleDate } = useI18n();
   const mountRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<OrreryEngine | null>(null);
   const headerRef = useRef<HTMLElement | null>(null);
@@ -53,14 +93,15 @@ export default function App() {
   const dockRef = useRef<HTMLDivElement | null>(null);
 
   const [systemId, setSystemId] = useState(INITIAL_SYSTEM.id);
-  const [selectedBodyId, setSelectedBodyId] = useState<string | null>(null);
+  const [selectedBodyId, setSelectedBodyId] = useState<string | null>(INITIAL_URL_STATE.bodyId);
   const [labels, setLabels] = useState<LabelDescriptor[]>([]);
   const [isPlaying, setIsPlaying] = useState(true);
   const [timeScale, setTimeScale] = useState(INITIAL_SYSTEM.defaultTimeScale);
   const [isReversed, setIsReversed] = useState(false);
-  const [showOrbits, setShowOrbits] = useState(true);
-  const [showLabels, setShowLabels] = useState(true);
+  const [showOrbits, setShowOrbits] = useState(INITIAL_URL_STATE.showOrbits);
+  const [showLabels, setShowLabels] = useState(INITIAL_URL_STATE.showLabels);
   const [showHabitableZone, setShowHabitableZone] = useState(true);
+  const [hzMode] = useState<HabitableZoneMode>(INITIAL_URL_STATE.hzMode);
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [contextLost, setContextLost] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -69,9 +110,48 @@ export default function App() {
 
   const activeSystem = getStarSystemById(systemId);
 
-  // Store refs for keyboard shortcuts so listeners don't tear down WebGL
-  const stateRef = useRef({ activeSystem, selectedBodyId, isPlaying, paletteOpen });
-  stateRef.current = { activeSystem, selectedBodyId, isPlaying, paletteOpen };
+  // Store refs for keyboard shortcuts and share serialization so listeners stay stable
+  const stateRef = useRef({
+    activeSystem,
+    selectedBodyId,
+    isPlaying,
+    paletteOpen,
+    locale,
+    hzMode,
+    showOrbits,
+    showLabels,
+  });
+  stateRef.current = {
+    activeSystem,
+    selectedBodyId,
+    isPlaying,
+    paletteOpen,
+    locale,
+    hzMode,
+    showOrbits,
+    showLabels,
+  };
+
+  const replaceUrlDiscrete = useCallback(
+    (overrides?: { systemId?: string; bodyId?: string | null; epochDays?: number }) => {
+      try {
+        const s = stateRef.current;
+        const query = serializeUrlState({
+          systemId: overrides?.systemId ?? s.activeSystem.id,
+          bodyId: overrides?.bodyId !== undefined ? overrides.bodyId : s.selectedBodyId,
+          lang: s.locale,
+          epochDays: overrides?.epochDays ?? engineRef.current?.getEpochDays() ?? 0,
+          hzMode: s.hzMode,
+          showOrbits: s.showOrbits,
+          showLabels: s.showLabels,
+        });
+        window.history.replaceState(null, '', `${window.location.pathname}${query}`);
+      } catch {
+        // Ignore history restrictions in sandboxed iframes
+      }
+    },
+    [],
+  );
 
   const dismissHint = useCallback(() => {
     setHintDismissed((prev) => {
@@ -120,6 +200,15 @@ export default function App() {
     });
 
     engine.setReduceMotion(readInitialReduceMotion());
+    engine.setHabitableZoneMode(INITIAL_URL_STATE.hzMode);
+    engine.setShowOrbits(INITIAL_URL_STATE.showOrbits);
+    engine.setShowLabels(INITIAL_URL_STATE.showLabels);
+    if (INITIAL_URL_STATE.epochDays !== undefined) {
+      engine.setEpochDays(INITIAL_URL_STATE.epochDays);
+    }
+    if (INITIAL_URL_STATE.bodyId) {
+      engine.focusBody(INITIAL_URL_STATE.bodyId);
+    }
     engineRef.current = engine;
     syncSafeObstacles();
 
@@ -173,21 +262,24 @@ export default function App() {
       setIsPlaying(true);
       engineRef.current?.setPlaying(true);
       engineRef.current?.loadSystem(nextSystem, true);
+      replaceUrlDiscrete({ systemId: nextSystem.id, bodyId: null });
     },
-    [dismissHint],
+    [dismissHint, replaceUrlDiscrete],
   );
 
   const handleFocusBody = useCallback(
     (bodyId: string | null) => {
       if (bodyId) dismissHint();
       engineRef.current?.focusBody(bodyId);
+      replaceUrlDiscrete({ bodyId });
     },
-    [dismissHint],
+    [dismissHint, replaceUrlDiscrete],
   );
 
   const handleCloseTelemetry = useCallback(() => {
     engineRef.current?.focusBody(null);
-  }, []);
+    replaceUrlDiscrete({ bodyId: null });
+  }, [replaceUrlDiscrete]);
 
   const handleSelectSearchResult = useCallback(
     (item: SearchCatalogItem) => {
@@ -241,6 +333,88 @@ export default function App() {
   const handleResetEpoch = useCallback(() => {
     engineRef.current?.resetEpoch();
   }, []);
+
+  const handleJumpJ2000 = useCallback(() => {
+    engineRef.current?.setEpochDays(J2000_EPOCH_DAYS);
+  }, []);
+
+  const handleJumpLive = useCallback(() => {
+    engineRef.current?.setEpochDays(computeLiveEpochDays());
+  }, []);
+
+  const handleJumpApside = useCallback((target: 'perihelion' | 'aphelion') => {
+    const engine = engineRef.current;
+    if (!engine) return;
+    const { activeSystem: sys, selectedBodyId: currentId } = stateRef.current;
+    const planet = sys.planets.find((p) => p.id === currentId);
+    if (!planet) return;
+    const result = computeNextApsideEpochDays(planet.orbit, engine.getEpochDays(), target);
+    engine.setEpochDays(result.epochDays);
+  }, []);
+
+  const handleJumpEquinoxSolstice = useCallback((event: EquinoxSolsticeEvent) => {
+    const engine = engineRef.current;
+    if (!engine) return;
+    const nextDays = computeNextEquinoxSolsticeEpochDays(engine.getEpochDays(), event);
+    engine.setEpochDays(nextDays);
+  }, []);
+
+  const handleCopyShareLink = useCallback(async (): Promise<boolean> => {
+    replaceUrlDiscrete();
+    const s = stateRef.current;
+    const query = serializeUrlState({
+      systemId: s.activeSystem.id,
+      bodyId: s.selectedBodyId,
+      lang: s.locale,
+      epochDays: engineRef.current?.getEpochDays() ?? 0,
+      hzMode: s.hzMode,
+      showOrbits: s.showOrbits,
+      showLabels: s.showLabels,
+    });
+    const fullUrl = `${window.location.origin}${window.location.pathname}${query}`;
+    return copyTextWithFallback(fullUrl);
+  }, [replaceUrlDiscrete]);
+
+  const handleCapturePng = useCallback(
+    async (includeWatermark: boolean): Promise<boolean> => {
+      const engine = engineRef.current;
+      if (!engine) return false;
+      const s = stateRef.current;
+      const epochDays = engine.getEpochDays();
+      const bodyObj = s.selectedBodyId
+        ? s.activeSystem.planets.find((p) => p.id === s.selectedBodyId)
+        : undefined;
+      const sysLabel = t.catalog.systems[s.activeSystem.id]?.shortName ?? s.activeSystem.shortName;
+      const bodyLabel = bodyObj
+        ? (t.catalog.planets[bodyObj.id]?.name ?? bodyObj.name)
+        : s.selectedBodyId === s.activeSystem.star.id
+          ? (t.catalog.stars[s.activeSystem.star.id]?.name ?? s.activeSystem.star.name)
+          : null;
+
+      const blob = await engine.captureFrame(
+        includeWatermark
+          ? {
+              title: 'Helios Orrery',
+              subtitle: bodyLabel ? `${sysLabel} · ${bodyLabel}` : sysLabel,
+              dateLabel: formatLocaleDate(epochDays),
+            }
+          : undefined,
+      );
+      if (!blob) return false;
+
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const slug = (bodyObj?.id ?? s.activeSystem.id).toLowerCase();
+      a.href = url;
+      a.download = `helios-orrery-${slug}-${formatEpochDate(epochDays)}.png`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      return true;
+    },
+    [formatLocaleDate, t.catalog.planets, t.catalog.stars, t.catalog.systems],
+  );
 
   const handleToggleOrbits = useCallback(() => {
     setShowOrbits((prev) => {
@@ -396,6 +570,11 @@ export default function App() {
             </kbd>
           </button>
 
+          <ShareMenu
+            onCopyLink={handleCopyShareLink}
+            onCapturePng={handleCapturePng}
+          />
+
           <SettingsPopover
             reduceMotion={reduceMotion}
             onToggleReduceMotion={handleToggleReduceMotion}
@@ -460,6 +639,10 @@ export default function App() {
         onToggleOrbits={handleToggleOrbits}
         onToggleLabels={handleToggleLabels}
         onToggleHabitableZone={handleToggleHabitableZone}
+        onJumpJ2000={handleJumpJ2000}
+        onJumpLive={handleJumpLive}
+        onJumpApside={handleJumpApside}
+        onJumpEquinoxSolstice={handleJumpEquinoxSolstice}
       />
 
       {/* Quick-jump Search Command Palette */}

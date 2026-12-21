@@ -76,6 +76,18 @@ export interface TranslationDictionary {
       moon: string;
     };
   };
+  share: {
+    buttonLabel: string;
+    title: string;
+    closeAria: string;
+    copyLink: string;
+    linkCopied: string;
+    linkError: string;
+    includeWatermark: string;
+    capturePng: string;
+    captureSuccess: string;
+    captureError: string;
+  };
   contextLost: {
     title: string;
     message: string;
@@ -107,6 +119,21 @@ export interface TranslationDictionary {
     timeScale: string;
     timeScaleAria: string;
     speedPresetAria: (mult: string) => string;
+    presets: {
+      label: string;
+      j2000: string;
+      j2000Title: string;
+      liveSync: string;
+      liveSyncTitle: string;
+      perihelion: string;
+      aphelion: string;
+      nearCircularNote: string;
+      equinoxSolsticeTitle: string;
+      vernal: string;
+      summer: string;
+      autumn: string;
+      winter: string;
+    };
   };
   telemetry: {
     cardAria: string;

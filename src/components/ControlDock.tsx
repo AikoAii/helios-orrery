@@ -12,6 +12,7 @@ import {
   Globe,
 } from 'lucide-react';
 import { useI18n } from '../i18n';
+import type { EquinoxSolsticeEvent } from '../simulation/orbitalMath';
 import type { StarSystemDefinition } from '../types/orrery';
 
 interface ControlDockProps {
@@ -35,6 +36,10 @@ interface ControlDockProps {
   onToggleOrbits: () => void;
   onToggleLabels: () => void;
   onToggleHabitableZone: () => void;
+  onJumpJ2000: () => void;
+  onJumpLive: () => void;
+  onJumpApside: (target: 'perihelion' | 'aphelion') => void;
+  onJumpEquinoxSolstice: (event: EquinoxSolsticeEvent) => void;
   dockContainerRef?: RefObject<HTMLDivElement | null>;
 }
 
@@ -59,6 +64,10 @@ export const ControlDock = memo(function ControlDock({
   onToggleOrbits,
   onToggleLabels,
   onToggleHabitableZone,
+  onJumpJ2000,
+  onJumpLive,
+  onJumpApside,
+  onJumpEquinoxSolstice,
   dockContainerRef,
 }: ControlDockProps) {
   const { t, formatFixed, formatTimeScale } = useI18n();
@@ -252,7 +261,7 @@ export const ControlDock = memo(function ControlDock({
         </nav>
 
         {/* Row 3: Time-Scale Playback Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-2">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-2 border-b border-slate-800/80">
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
@@ -334,6 +343,77 @@ export const ControlDock = memo(function ControlDock({
               );
             })}
           </div>
+        </div>
+
+        {/* Row 4: Compact Time Presets & Event Jumps */}
+        <div className="flex items-center gap-1.5 px-3 py-1.5 overflow-x-auto text-[11px]">
+          <span className="text-slate-400 shrink-0 mr-0.5">{t.dock.presets.label}:</span>
+          <button
+            type="button"
+            onClick={onJumpJ2000}
+            title={t.dock.presets.j2000Title}
+            className="px-2 py-0.5 rounded border border-slate-700/80 text-slate-300 hover:text-slate-100 hover:bg-slate-800/70 font-mono transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            {t.dock.presets.j2000}
+          </button>
+          <button
+            type="button"
+            onClick={onJumpLive}
+            title={t.dock.presets.liveSyncTitle}
+            className="px-2 py-0.5 rounded border border-emerald-700/60 bg-emerald-950/30 text-emerald-300 hover:text-emerald-200 hover:bg-emerald-950/60 font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            {t.dock.presets.liveSync}
+          </button>
+
+          {selectedBodyId && selectedBodyId !== activeSystem.star.id && (() => {
+            const focusedPlanet = activeSystem.planets.find((p) => p.id === selectedBodyId);
+            const isNearCircular = focusedPlanet ? focusedPlanet.orbit.eccentricity < 1e-4 : false;
+            return (
+              <>
+                <span aria-hidden="true" className="text-slate-700 shrink-0">|</span>
+                <button
+                  type="button"
+                  onClick={() => onJumpApside('perihelion')}
+                  title={isNearCircular ? t.dock.presets.nearCircularNote : t.dock.presets.perihelion}
+                  className="px-2 py-0.5 rounded border border-[#e2b866]/50 text-[#f0ca7d] hover:bg-[#e2b866]/15 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  {t.dock.presets.perihelion}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onJumpApside('aphelion')}
+                  title={isNearCircular ? t.dock.presets.nearCircularNote : t.dock.presets.aphelion}
+                  className="px-2 py-0.5 rounded border border-slate-700/80 text-slate-200 hover:bg-slate-800/70 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  {t.dock.presets.aphelion}
+                </button>
+              </>
+            );
+          })()}
+
+          {activeSystem.id === 'solar-system' && (
+            <>
+              <span aria-hidden="true" className="text-slate-700 shrink-0">|</span>
+              {(
+                [
+                  ['vernal-equinox', t.dock.presets.vernal],
+                  ['summer-solstice', t.dock.presets.summer],
+                  ['autumn-equinox', t.dock.presets.autumn],
+                  ['winter-solstice', t.dock.presets.winter],
+                ] as const
+              ).map(([ev, label]) => (
+                <button
+                  key={ev}
+                  type="button"
+                  onClick={() => onJumpEquinoxSolstice(ev)}
+                  title={t.dock.presets.equinoxSolsticeTitle}
+                  className="px-2 py-0.5 rounded border border-slate-800 text-slate-400 hover:text-slate-100 hover:bg-slate-800/60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  {label}
+                </button>
+              ))}
+            </>
+          )}
         </div>
       </div>
     </div>
