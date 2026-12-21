@@ -1,0 +1,6 @@
+{
+  "name": "Helios Orrery",
+  "description": "Interactive 3D solar system and exoplanet orbital orrery with adjustable time-scale playback, damped planet focus camera transitions, and live Keplerian telemetry cards.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
