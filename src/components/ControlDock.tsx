@@ -1,0 +1,330 @@
+import {
+  Play,
+  Pause,
+  RotateCcw,
+  Rewind,
+  ChevronDown,
+  ChevronUp,
+  Orbit,
+  Tag,
+  CircleDot,
+  Globe,
+} from 'lucide-react';
+import { formatTimeScale } from '../simulation/orbitalMath';
+import type { StarSystemDefinition } from '../types/orrery';
+
+interface ControlDockProps {
+  systems: StarSystemDefinition[];
+  activeSystem: StarSystemDefinition;
+  selectedBodyId: string | null;
+  isPlaying: boolean;
+  timeScale: number;
+  isReversed: boolean;
+  showOrbits: boolean;
+  showLabels: boolean;
+  showHabitableZone: boolean;
+  collapsed: boolean;
+  onToggleCollapse: () => void;
+  onSelectSystem: (systemId: string) => void;
+  onFocusBody: (bodyId: string | null) => void;
+  onTogglePlay: () => void;
+  onToggleReverse: () => void;
+  onChangeTimeScale: (value: number) => void;
+  onResetEpoch: () => void;
+  onToggleOrbits: () => void;
+  onToggleLabels: () => void;
+  onToggleHabitableZone: () => void;
+}
+
+export function ControlDock({
+  systems,
+  activeSystem,
+  selectedBodyId,
+  isPlaying,
+  timeScale,
+  isReversed,
+  showOrbits,
+  showLabels,
+  showHabitableZone,
+  collapsed,
+  onToggleCollapse,
+  onSelectSystem,
+  onFocusBody,
+  onTogglePlay,
+  onToggleReverse,
+  onChangeTimeScale,
+  onResetEpoch,
+  onToggleOrbits,
+  onToggleLabels,
+  onToggleHabitableZone,
+}: ControlDockProps) {
+  // Exponential slider mapping so low speeds and high speeds both feel smooth
+  const sliderMin = 0;
+  const sliderMax = 100;
+  const maxRate = activeSystem.maxTimeScale;
+  const minRate = Math.max(0.05, activeSystem.defaultTimeScale / 24);
+
+  const absRate = Math.max(minRate, Math.abs(timeScale));
+  const sliderValue = Math.round(
+    ((Math.log(absRate) - Math.log(minRate)) / (Math.log(maxRate) - Math.log(minRate))) * 100,
+  );
+
+  const handleSliderInput = (val: number) => {
+    const t = Math.max(0, Math.min(1, val / 100));
+    const rate = Math.exp(Math.log(minRate) + t * (Math.log(maxRate) - Math.log(minRate)));
+    onChangeTimeScale(isReversed ? -rate : rate);
+  };
+
+  const effectiveDisplay = isPlaying ? timeScale : 0;
+
+  return (
+    <div className="pointer-events-none fixed inset-x-0 bottom-3 md:bottom-4 z-20 flex flex-col items-center px-3">
+      {/* Attached collapse / expand tab */}
+      <button
+        type="button"
+        onClick={onToggleCollapse}
+        aria-expanded={!collapsed}
+        aria-label={collapsed ? 'Show orrery controls' : 'Hide orrery controls'}
+        className="pointer-events-auto inline-flex items-center gap-1.5 rounded-t-md border border-b-0 border-slate-700/80 orrery-panel px-3 py-1 text-[11px] font-medium text-slate-300 hover:text-slate-100 hover:bg-[#0f1626] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+      >
+        {collapsed ? (
+          <>
+            <ChevronUp className="w-3.5 h-3.5" />
+            <span>Show controls</span>
+          </>
+        ) : (
+          <>
+            <ChevronDown className="w-3.5 h-3.5" />
+            <span>Hide controls</span>
+          </>
+        )}
+      </button>
+
+      {/* Main bottom dock panel */}
+      <div
+        className={`pointer-events-auto w-full max-w-[920px] rounded-lg border border-slate-700/80 orrery-panel transition-transform duration-200 ease-out ${
+          collapsed ? 'translate-y-[120%] opacity-0 pointer-events-none h-0 overflow-hidden border-0' : 'translate-y-0 opacity-100'
+        }`}
+      >
+        {/* Row 1: System Switcher + Layer Toggles */}
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-slate-800/80">
+          <div
+            role="tablist"
+            aria-label="Star systems"
+            className="flex items-center gap-1 overflow-x-auto max-w-full"
+          >
+            {systems.map((sys) => {
+              const active = sys.id === activeSystem.id;
+              return (
+                <button
+                  key={sys.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => onSelectSystem(sys.id)}
+                  className={`px-2.5 py-1 rounded text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    active
+                      ? 'bg-[#e2b866] text-[#0b0e14]'
+                      : 'text-slate-300 hover:text-slate-100 hover:bg-slate-800/80'
+                  }`}
+                >
+                  {sys.shortName}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={onToggleOrbits}
+              aria-pressed={showOrbits}
+              aria-label="Toggle orbital paths"
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                showOrbits
+                  ? 'bg-slate-800 text-slate-100 border border-slate-600/80'
+                  : 'text-slate-400 border border-transparent hover:text-slate-200 hover:bg-slate-800/50'
+              }`}
+            >
+              <Orbit className="w-3.5 h-3.5" />
+              <span>Orbits</span>
+            </button>
+            <button
+              type="button"
+              onClick={onToggleLabels}
+              aria-pressed={showLabels}
+              aria-label="Toggle body labels"
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                showLabels
+                  ? 'bg-slate-800 text-slate-100 border border-slate-600/80'
+                  : 'text-slate-400 border border-transparent hover:text-slate-200 hover:bg-slate-800/50'
+              }`}
+            >
+              <Tag className="w-3.5 h-3.5" />
+              <span>Labels</span>
+            </button>
+            <button
+              type="button"
+              onClick={onToggleHabitableZone}
+              aria-pressed={showHabitableZone}
+              aria-label="Toggle habitable zone band"
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                showHabitableZone
+                  ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-700/70'
+                  : 'text-slate-400 border border-transparent hover:text-slate-200 hover:bg-slate-800/50'
+              }`}
+            >
+              <CircleDot className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Habitable zone</span>
+              <span className="sm:hidden">HZ</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Row 2: Celestial Body Quick-Focus Strip */}
+        <nav
+          aria-label="Focus celestial body"
+          className="flex items-center gap-1 px-3 py-2 border-b border-slate-800/80 overflow-x-auto"
+        >
+          <button
+            type="button"
+            onClick={() => onFocusBody(null)}
+            aria-pressed={selectedBodyId === null}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              selectedBodyId === null
+                ? 'bg-slate-700/90 text-slate-50 font-medium'
+                : 'text-slate-300 hover:text-slate-100 hover:bg-slate-800/70'
+            }`}
+          >
+            <Globe className="w-3 h-3 text-slate-400" />
+            <span>Overview</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onFocusBody(activeSystem.star.id)}
+            aria-pressed={selectedBodyId === activeSystem.star.id}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              selectedBodyId === activeSystem.star.id
+                ? 'bg-slate-700/90 text-amber-200 font-medium'
+                : 'text-slate-300 hover:text-slate-100 hover:bg-slate-800/70'
+            }`}
+          >
+            <span
+              aria-hidden="true"
+              className="w-2 h-2 rounded-full shrink-0"
+              style={{ backgroundColor: activeSystem.star.color }}
+            />
+            <span>{activeSystem.star.name}</span>
+          </button>
+
+          {activeSystem.planets.map((planet) => {
+            const active = selectedBodyId === planet.id;
+            return (
+              <button
+                key={planet.id}
+                type="button"
+                onClick={() => onFocusBody(planet.id)}
+                aria-pressed={active}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  active
+                    ? 'bg-slate-700/90 text-slate-50 font-medium'
+                    : 'text-slate-300 hover:text-slate-100 hover:bg-slate-800/70'
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className="w-2 h-2 rounded-full shrink-0"
+                  style={{ backgroundColor: planet.palette.primary }}
+                />
+                <span>{planet.name.replace('TRAPPIST-1', '1').replace('Kepler-186', '186').replace('Proxima ', '')}</span>
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* Row 3: Time-Scale Playback Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-2">
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={onTogglePlay}
+              aria-label={isPlaying ? 'Pause simulation' : 'Play simulation'}
+              className="inline-flex items-center gap-1.5 rounded bg-[#e2b866] px-3 py-1.5 text-xs font-semibold text-[#0b0e14] hover:bg-[#ecc77e] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+              <span>{isPlaying ? 'Pause' : 'Play'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onToggleReverse}
+              aria-pressed={isReversed}
+              aria-label={isReversed ? 'Switch to forward time' : 'Reverse orbital time'}
+              className={`inline-flex items-center justify-center rounded border px-2 py-1.5 text-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                isReversed
+                  ? 'border-[#e2b866]/80 bg-[#e2b866]/15 text-[#f0ca7d]'
+                  : 'border-slate-700/80 text-slate-300 hover:text-slate-100 hover:bg-slate-800/70'
+              }`}
+              title="Reverse time direction"
+            >
+              <Rewind className="w-3.5 h-3.5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={onResetEpoch}
+              aria-label="Reset epoch to 2026-12-20"
+              className="inline-flex items-center justify-center rounded border border-slate-700/80 px-2 py-1.5 text-xs text-slate-300 hover:text-slate-100 hover:bg-slate-800/70 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              title="Reset epoch"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <div className="flex items-center gap-3 flex-1 min-w-[180px] max-w-[420px]">
+            <label htmlFor="time-scale-slider" className="text-[11px] text-slate-400 whitespace-nowrap shrink-0">
+              Time scale
+            </label>
+            <input
+              id="time-scale-slider"
+              type="range"
+              min={sliderMin}
+              max={sliderMax}
+              value={Math.max(sliderMin, Math.min(sliderMax, sliderValue))}
+              onChange={(e) => handleSliderInput(Number(e.target.value))}
+              className="orrery-slider flex-1"
+            />
+            <span
+              data-testid="time-scale-readout"
+              className="font-mono tabular-nums text-xs text-slate-100 w-[72px] text-right whitespace-nowrap shrink-0"
+            >
+              {formatTimeScale(effectiveDisplay)}
+            </span>
+          </div>
+
+          <div className="hidden sm:flex items-center gap-1 shrink-0">
+            {[0.25, 1, 4, 16].map((mult) => {
+              const target = activeSystem.defaultTimeScale * mult * (isReversed ? -1 : 1);
+              const isMatch = Math.abs(Math.abs(timeScale) - Math.abs(target)) / Math.max(Math.abs(target), 0.01) < 0.15;
+              return (
+                <button
+                  key={mult}
+                  type="button"
+                  onClick={() => onChangeTimeScale(target)}
+                  className={`px-2 py-1 rounded text-[11px] font-mono tabular-nums transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    isMatch
+                      ? 'bg-slate-700/90 text-[#f0ca7d]'
+                      : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/70'
+                  }`}
+                >
+                  {mult}×
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

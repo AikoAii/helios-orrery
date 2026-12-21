@@ -1,0 +1,86 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Outfit", system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background-color: #05070c;
+    color: #e8edf5;
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+}
+
+.orrery-panel {
+  background-color: rgba(8, 12, 21, 0.94);
+}
+
+/* Custom precision range input styling (no backdrop-filter) */
+input[type="range"].orrery-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 9999px;
+  background: rgba(148, 163, 184, 0.28);
+  outline: none;
+  cursor: pointer;
+}
+
+input[type="range"].orrery-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: #e2b866;
+  border: 2px solid #090d16;
+  cursor: pointer;
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), background-color 140ms ease;
+}
+
+input[type="range"].orrery-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.15);
+  background: #f0ca7d;
+}
+
+input[type="range"].orrery-slider::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: #e2b866;
+  border: 2px solid #090d16;
+  cursor: pointer;
+}
+
+input[type="range"].orrery-slider:focus-visible::-webkit-slider-thumb {
+  outline: 2px solid #67c2e8;
+  outline-offset: 2px;
+}
+
+/* Subtle custom scrollbar for telemetry card on short viewports */
+.orrery-scroll::-webkit-scrollbar {
+  width: 4px;
+}
+.orrery-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.orrery-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.28);
+  border-radius: 9999px;
+}
