@@ -38,7 +38,6 @@ function fbmPeriodicX(
   let fy = freqY;
 
   for (let o = 0; o < octaves; o += 1) {
-    // Wrap seamlessly along X via circle mapping
     const angle = u * Math.PI * 2;
     const x1 = Math.cos(angle) * fx * 0.42 + 12.0;
     const x2 = Math.sin(angle) * fx * 0.42 + 12.0;
@@ -82,12 +81,58 @@ function seedFromString(str: string): number {
   return (h >>> 0) % 10000;
 }
 
-export function createPlanetTextures(
+/**
+ * Resolution-aware procedural texture cache keyed by `${bodyId}:${resolution}:${variant}`.
+ * System switches reuse cached entries with zero regeneration stalls; preset changes
+ * call `disposeTexturesNotMatchingResolution` to free old GPU textures cleanly.
+ */
+const textureCache = new Map<string, THREE.CanvasTexture>();
+
+function makeCacheKey(bodyId: string, resolution: number, variant: string): string {
+  return `${bodyId}:${resolution}:${variant}`;
+}
+
+export function getTextureCacheSize(): number {
+  return textureCache.size;
+}
+
+export function disposeTexturesNotMatchingResolution(keepResolution: number): number {
+  const marker = `:${keepResolution}:`;
+  let disposedCount = 0;
+  for (const [key, tex] of textureCache.entries()) {
+    // Keep resolution-independent compass/glow entries untouched
+    if (key.includes(':global:')) continue;
+    if (!key.includes(marker)) {
+      tex.dispose();
+      textureCache.delete(key);
+      disposedCount += 1;
+    }
+  }
+  return disposedCount;
+}
+
+export function disposeAllCachedTextures(): void {
+  for (const tex of textureCache.values()) {
+    tex.dispose();
+  }
+  textureCache.clear();
+}
+
+export function getOrCreatePlanetTextures(
   planet: PlanetDefinition,
+  resolution: number,
   maxAnisotropy: number,
 ): { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture } {
-  const width = 512;
-  const height = 256;
+  const colorKey = makeCacheKey(planet.id, resolution, 'color');
+  const bumpKey = makeCacheKey(planet.id, resolution, 'bump');
+  const cachedColor = textureCache.get(colorKey);
+  const cachedBump = textureCache.get(bumpKey);
+  if (cachedColor && cachedBump) {
+    return { map: cachedColor, bumpMap: cachedBump };
+  }
+
+  const width = resolution;
+  const height = Math.max(128, Math.round(resolution / 2));
 
   const colorCanvas = document.createElement('canvas');
   colorCanvas.width = width;
@@ -109,7 +154,7 @@ export function createPlanetTextures(
 
   for (let y = 0; y < height; y += 1) {
     const v = y / (height - 1);
-    const lat = Math.abs(v - 0.5) * 2; // 0 at equator, 1 at poles
+    const lat = Math.abs(v - 0.5) * 2;
 
     for (let x = 0; x < width; x += 1) {
       const u = x / width;
@@ -127,7 +172,6 @@ export function createPlanetTextures(
         rgb = mixRgb(cSecondary, cPrimary, t);
         rgb = mixRgb(rgb, cAccent, Math.max(0, fineWave) * 0.38);
 
-        // Subtle storm vortex for Jupiter / Neptune
         if (planet.id === 'jupiter') {
           const du = ((u - 0.36 + 1.5) % 1) - 0.5;
           const dv = v - 0.62;
@@ -137,7 +181,6 @@ export function createPlanetTextures(
             rgb = mixRgb(rgb, [186, 88, 56], swirl * 0.85);
           }
         }
-        // Darken polar hoods gently
         if (lat > 0.78) {
           rgb = mixRgb(rgb, cSecondary, (lat - 0.78) * 2.2);
         }
@@ -155,7 +198,6 @@ export function createPlanetTextures(
           rgb = mixRgb(cSecondary, cAccent, Math.min(1, landT * 1.4));
           bump = Math.round(145 + landT * 95);
         }
-        // Polar ice caps
         const iceThreshold = 0.81 - detail * 0.14;
         if (lat > iceThreshold) {
           rgb = mixRgb(rgb, cIce, Math.min(1, (lat - iceThreshold) * 6.5));
@@ -165,7 +207,6 @@ export function createPlanetTextures(
         const n = fbmPeriodicX(u, v, 6, 5, 5, seed);
         const ridge = Math.abs(fbmPeriodicX(u, v, 12, 10, 4, seed + 19) - 0.5) * 2;
         rgb = mixRgb(cSecondary, cPrimary, n);
-        // Subtle glowing fissures / sulfuric ridges
         if (ridge < 0.11 && planet.id !== 'venus') {
           const glow = 1 - ridge / 0.11;
           rgb = mixRgb(rgb, cAccent, glow * 0.9);
@@ -188,7 +229,6 @@ export function createPlanetTextures(
           bump = Math.round(135 + n * 65);
         }
       } else {
-        // Arid / cratered rocky
         const n = fbmPeriodicX(u, v, 5, 4, 5, seed);
         const fine = fbmPeriodicX(u, v, 18, 14, 3, seed + 23);
         rgb = mixRgb(cSecondary, cPrimary, n);
@@ -211,13 +251,13 @@ export function createPlanetTextures(
     }
   }
 
-  // Stamp crisp procedural impact craters on arid worlds
   if (planet.kind === 'arid') {
     const count = planet.id === 'mercury' ? 36 : 18;
+    const rScale = resolution / 512;
     for (let i = 0; i < count; i += 1) {
       const cx = hash2D(i, 1, seed) * width;
       const cy = (0.12 + hash2D(i, 2, seed) * 0.76) * height;
-      const r = 4 + hash2D(i, 3, seed) * 14;
+      const r = (4 + hash2D(i, 3, seed) * 14) * rScale;
       for (let dy = -Math.ceil(r + 2); dy <= Math.ceil(r + 2); dy += 1) {
         const py = Math.round(cy + dy);
         if (py < 0 || py >= height) continue;
@@ -253,12 +293,81 @@ export function createPlanetTextures(
   bumpMap.wrapT = THREE.ClampToEdgeWrapping;
   bumpMap.anisotropy = maxAnisotropy;
 
+  textureCache.set(colorKey, map);
+  textureCache.set(bumpKey, bumpMap);
   return { map, bumpMap };
 }
 
-export function createCloudTexture(seedKey: string): THREE.CanvasTexture {
-  const width = 512;
-  const height = 256;
+/**
+ * Generates procedural warm city-light clusters mapped onto Earth's land continents
+ * using the exact same elevation seed as `earth` so lights never float over open oceans.
+ */
+export function getOrCreateEarthNightLightsTexture(
+  resolution: number,
+  maxAnisotropy: number,
+): THREE.CanvasTexture {
+  const key = makeCacheKey('earth', resolution, 'night');
+  const cached = textureCache.get(key);
+  if (cached) return cached;
+
+  const width = resolution;
+  const height = Math.max(128, Math.round(resolution / 2));
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d')!;
+  const img = ctx.createImageData(width, height);
+  const seed = seedFromString('earth');
+
+  for (let y = 0; y < height; y += 1) {
+    const v = y / (height - 1);
+    const lat = Math.abs(v - 0.5) * 2;
+    const latMask = Math.max(0, 1 - Math.max(0, (lat - 0.1) / 0.62));
+
+    for (let x = 0; x < width; x += 1) {
+      const u = x / width;
+      const idx = (y * width + x) * 4;
+      const n = fbmPeriodicX(u, v, 5, 4, 5, seed);
+      const detail = fbmPeriodicX(u, v, 14, 12, 3, seed + 41);
+      const elev = n * 0.8 + detail * 0.2;
+
+      // Concentrate lights along habitable coastlines and lowland basins
+      if (elev >= 0.515 && elev <= 0.72 && latMask > 0.05) {
+        const coastBoost = elev < 0.58 ? 1.25 : 0.78;
+        const cluster = fbmPeriodicX(u, v, 20, 16, 2, seed + 93);
+        const sparkle = hash2D(x, y, seed + 301);
+        const raw = (cluster - 0.54) * 3.1 * coastBoost * latMask;
+        const intensity = Math.max(0, Math.min(1, raw * (0.4 + sparkle * 0.9)));
+        if (intensity > 0.08) {
+          img.data[idx] = Math.round(255 * intensity);
+          img.data[idx + 1] = Math.round(196 * intensity);
+          img.data[idx + 2] = Math.round(112 * intensity);
+          img.data[idx + 3] = Math.round(235 * intensity);
+        }
+      }
+    }
+  }
+
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.anisotropy = maxAnisotropy;
+  textureCache.set(key, tex);
+  return tex;
+}
+
+export function getOrCreateCloudTexture(
+  seedKey: string,
+  resolution: number,
+): THREE.CanvasTexture {
+  const key = makeCacheKey(seedKey, resolution, 'clouds');
+  const cached = textureCache.get(key);
+  if (cached) return cached;
+
+  const width = resolution;
+  const height = Math.max(128, Math.round(resolution / 2));
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -286,11 +395,21 @@ export function createCloudTexture(seedKey: string): THREE.CanvasTexture {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.ClampToEdgeWrapping;
+  textureCache.set(key, tex);
   return tex;
 }
 
-export function createRingTexture(ring: RingDefinition, maxAnisotropy: number): THREE.CanvasTexture {
-  const width = 512;
+export function getOrCreateRingTexture(
+  bodyId: string,
+  ring: RingDefinition,
+  resolution: number,
+  maxAnisotropy: number,
+): THREE.CanvasTexture {
+  const key = makeCacheKey(bodyId, resolution, 'ring');
+  const cached = textureCache.get(key);
+  if (cached) return cached;
+
+  const width = Math.max(256, resolution);
   const height = 16;
   const canvas = document.createElement('canvas');
   canvas.width = width;
@@ -304,7 +423,6 @@ export function createRingTexture(ring: RingDefinition, maxAnisotropy: number): 
     let tintShift = 1.0;
 
     if (ring.style === 'saturn') {
-      // C-ring (inner faint), B-ring (dense bright), Cassini Division gap, A-ring, Encke gap
       if (t < 0.12) {
         density = t * 1.4;
         tintShift = 0.72;
@@ -312,20 +430,18 @@ export function createRingTexture(ring: RingDefinition, maxAnisotropy: number): 
         density = 0.76 + 0.18 * Math.sin(t * 140) + 0.08 * Math.sin(t * 320);
         tintShift = 1.05;
       } else if (t < 0.63) {
-        density = 0.06; // Cassini Division
+        density = 0.06;
       } else if (t < 0.89) {
         density = 0.58 + 0.14 * Math.sin(t * 190);
         tintShift = 0.92;
       } else if (t < 0.915) {
-        density = 0.12; // Encke gap
+        density = 0.12;
       } else {
         density = Math.max(0, (1 - (t - 0.915) / 0.085) * 0.48);
         tintShift = 0.86;
       }
-      // Subtle ringlet modulation
       density *= 0.84 + 0.16 * Math.sin(t * 480);
     } else {
-      // Delicate icy ring arcs (Uranus / Proxima c)
       const band1 = Math.exp(-Math.pow((t - 0.25) / 0.04, 2));
       const band2 = Math.exp(-Math.pow((t - 0.58) / 0.06, 2));
       const band3 = Math.exp(-Math.pow((t - 0.84) / 0.035, 2));
@@ -347,10 +463,15 @@ export function createRingTexture(ring: RingDefinition, maxAnisotropy: number): 
   tex.wrapS = THREE.ClampToEdgeWrapping;
   tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.anisotropy = maxAnisotropy;
+  textureCache.set(key, tex);
   return tex;
 }
 
-export function createStarGlowTexture(colorHex: string): THREE.CanvasTexture {
+export function getOrCreateStarGlowTexture(colorHex: string): THREE.CanvasTexture {
+  const key = makeCacheKey(colorHex.replace('#', ''), 256, 'global:glow');
+  const cached = textureCache.get(key);
+  if (cached) return cached;
+
   const size = 256;
   const canvas = document.createElement('canvas');
   canvas.width = size;
@@ -370,13 +491,15 @@ export function createStarGlowTexture(colorHex: string): THREE.CanvasTexture {
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  textureCache.set(key, tex);
   return tex;
 }
 
-/**
- * Generates a precision astrometric ecliptic degree ring texture for the Orrery instrument frame.
- */
 export function createOrreryCompassTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const key = makeCacheKey('compass', 1024, 'global:compass');
+  const cached = textureCache.get(key);
+  if (cached) return cached;
+
   const size = 1024;
   const canvas = document.createElement('canvas');
   canvas.width = size;
@@ -387,23 +510,21 @@ export function createOrreryCompassTexture(maxAnisotropy: number): THREE.CanvasT
 
   ctx.clearRect(0, 0, size, size);
 
-  // Subtle concentric rings
   const outerR = size * 0.478;
   const innerR = size * 0.448;
 
-  ctx.strokeStyle = 'rgba(214, 180, 114, 0.32)';
+  ctx.strokeStyle = 'rgba(214, 180, 114, 0.36)';
   ctx.lineWidth = 1.6;
   ctx.beginPath();
   ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
   ctx.stroke();
 
-  ctx.strokeStyle = 'rgba(130, 158, 194, 0.22)';
+  ctx.strokeStyle = 'rgba(130, 158, 194, 0.24)';
   ctx.lineWidth = 1.2;
   ctx.beginPath();
   ctx.arc(cx, cy, innerR, 0, Math.PI * 2);
   ctx.stroke();
 
-  // Degree graduation ticks
   for (let deg = 0; deg < 360; deg += 2) {
     const rad = (deg * Math.PI) / 180;
     const isMajor = deg % 30 === 0;
@@ -412,9 +533,9 @@ export function createOrreryCompassTexture(maxAnisotropy: number): THREE.CanvasT
     const r1 = isMajor ? innerR - 4 : isMid ? outerR - 16 : outerR - 8;
 
     ctx.strokeStyle = isMajor
-      ? 'rgba(226, 191, 122, 0.56)'
+      ? 'rgba(226, 191, 122, 0.62)'
       : isMid
-        ? 'rgba(164, 188, 218, 0.30)'
+        ? 'rgba(164, 188, 218, 0.32)'
         : 'rgba(140, 165, 195, 0.16)';
     ctx.lineWidth = isMajor ? 2 : 1;
 
@@ -431,7 +552,7 @@ export function createOrreryCompassTexture(maxAnisotropy: number): THREE.CanvasT
       ctx.font = '500 18px "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = deg % 90 === 0 ? 'rgba(232, 198, 128, 0.72)' : 'rgba(170, 192, 220, 0.42)';
+      ctx.fillStyle = deg % 90 === 0 ? 'rgba(232, 198, 128, 0.78)' : 'rgba(170, 192, 220, 0.44)';
       ctx.fillText(`${deg}°`, 0, 0);
       ctx.restore();
     }
@@ -440,5 +561,6 @@ export function createOrreryCompassTexture(maxAnisotropy: number): THREE.CanvasT
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = maxAnisotropy;
+  textureCache.set(key, tex);
   return tex;
 }

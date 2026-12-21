@@ -1,15 +1,24 @@
 import { useEffect, useRef, useState } from 'react';
 import { Settings, X } from 'lucide-react';
 import { useI18n } from '../i18n';
+import type { QualityPreference, QualityTier } from '../three/qualityPresets';
 
 interface SettingsPopoverProps {
   reduceMotion: boolean;
   onToggleReduceMotion: () => void;
+  qualityPreference: QualityPreference;
+  resolvedQualityTier: QualityTier;
+  onChangeQualityPreference: (pref: QualityPreference) => void;
 }
+
+const QUALITY_OPTIONS: QualityPreference[] = ['auto', 'low', 'medium', 'high'];
 
 export function SettingsPopover({
   reduceMotion,
   onToggleReduceMotion,
+  qualityPreference,
+  resolvedQualityTier,
+  onChangeQualityPreference,
 }: SettingsPopoverProps) {
   const { locale, setLocale, t } = useI18n();
   const [open, setOpen] = useState(false);
@@ -36,6 +45,8 @@ export function SettingsPopover({
     };
   }, [open]);
 
+  const activeTierLabel = t.settings.qualityOptions[resolvedQualityTier];
+
   return (
     <div ref={containerRef} className="relative pointer-events-auto">
       <button
@@ -58,7 +69,7 @@ export function SettingsPopover({
         <div
           role="dialog"
           aria-label={t.settings.title}
-          className="absolute right-0 mt-2 w-64 rounded-lg border border-slate-700/80 orrery-panel shadow-xl p-3 text-slate-100 z-40"
+          className="absolute right-0 mt-2 w-72 rounded-lg border border-slate-700/80 orrery-panel shadow-xl p-3 text-slate-100 z-40"
         >
           <div className="flex items-center justify-between pb-2 mb-2.5 border-b border-slate-800/90">
             <span className="text-xs font-semibold tracking-wide text-slate-100">
@@ -109,6 +120,47 @@ export function SettingsPopover({
                 EN
               </button>
             </div>
+          </div>
+
+          {/* GPU Quality Preset selector */}
+          <div className="pt-2.5 mt-2 border-t border-slate-800/80">
+            <div className="flex items-center justify-between gap-2 mb-1.5">
+              <span className="text-xs font-medium text-slate-200">
+                {t.settings.qualityLabel}
+              </span>
+              {qualityPreference === 'auto' && (
+                <span className="text-[11px] font-mono text-[#e2b866]">
+                  {t.settings.qualityOptions.auto} ({activeTierLabel})
+                </span>
+              )}
+            </div>
+            <div
+              role="group"
+              aria-label={t.settings.qualityLabel}
+              className="grid grid-cols-4 gap-0.5 rounded border border-slate-700/80 bg-[#05070c] p-0.5"
+            >
+              {QUALITY_OPTIONS.map((opt) => {
+                const active = qualityPreference === opt;
+                return (
+                  <button
+                    key={opt}
+                    type="button"
+                    onClick={() => onChangeQualityPreference(opt)}
+                    aria-pressed={active}
+                    className={`px-1 py-1 rounded-sm text-[10px] font-semibold tracking-wide transition-colors cursor-pointer truncate ${
+                      active
+                        ? 'bg-[#e2b866] text-[#0b0e14]'
+                        : 'text-slate-400 hover:text-slate-100'
+                    }`}
+                  >
+                    {t.settings.qualityOptions[opt]}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-[10px] text-slate-400 leading-snug mt-1.5">
+              {t.settings.qualityNote}
+            </p>
           </div>
 
           {/* Reduce Motion toggle */}

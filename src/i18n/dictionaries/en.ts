@@ -22,6 +22,14 @@ export const en: TranslationDictionary = {
   settings: {
     buttonLabel: 'Settings',
     title: 'Preferences',
+    qualityLabel: 'Graphics quality',
+    qualityNote: 'Switches seamlessly without resetting epoch or camera focus.',
+    qualityOptions: {
+      auto: 'Auto',
+      low: 'Low',
+      medium: 'Medium',
+      high: 'High',
+    },
     reduceMotion: 'Reduce motion',
     reduceMotionDesc: 'Instant camera jumps and calmer star animation.',
     closeAria: 'Close settings',

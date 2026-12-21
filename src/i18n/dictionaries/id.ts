@@ -22,6 +22,14 @@ export const id: TranslationDictionary = {
   settings: {
     buttonLabel: 'Pengaturan',
     title: 'Preferensi',
+    qualityLabel: 'Kualitas grafis',
+    qualityNote: 'Berpindah mulus tanpa mereset epoch atau fokus kamera.',
+    qualityOptions: {
+      auto: 'Otomatis',
+      low: 'Rendah',
+      medium: 'Sedang',
+      high: 'Tinggi',
+    },
     reduceMotion: 'Kurangi gerak',
     reduceMotionDesc: 'Transisi kamera instan dan animasi bintang lebih tenang.',
     closeAria: 'Tutup pengaturan',

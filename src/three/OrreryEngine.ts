@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import {
   computeApsidesAU,
   computeHabitableZoneAU,
@@ -25,16 +29,34 @@ import {
   type Rect,
 } from '../utils/labelLayout';
 import {
+  computeDeterministicAxialAngleRad,
+  getQualityConfig,
+  isSoftwareRendererString,
+  resolveQualityTier,
+  type QualityConfig,
+  type QualityPreference,
+  type QualityTier,
+} from './qualityPresets';
+import {
   createAtmosphereMaterial,
+  createEarthNightLightsMaterial,
+  createEclipticDustMaterial,
   createHabitableZoneMaterial,
+  createMilkyWayBandMaterial,
+  createOrbitalWakeMaterial,
+  createRingShadowMaterial,
   createStarSurfaceMaterial,
+  createTwinkleStarfieldMaterial,
 } from './shaders';
 import {
-  createCloudTexture,
   createOrreryCompassTexture,
-  createPlanetTextures,
-  createRingTexture,
-  createStarGlowTexture,
+  disposeAllCachedTextures,
+  disposeTexturesNotMatchingResolution,
+  getOrCreateCloudTexture,
+  getOrCreateEarthNightLightsTexture,
+  getOrCreatePlanetTextures,
+  getOrCreateRingTexture,
+  getOrCreateStarGlowTexture,
 } from './textures';
 
 export interface LabelDescriptor {
@@ -56,12 +78,16 @@ export interface OrreryCallbacks {
   onTelemetryUpdate: (snapshot: LiveTelemetrySnapshot) => void;
   onContextLost: (lost: boolean) => void;
   onLabelsReady: (labels: LabelDescriptor[]) => void;
+  onQualityTierChange?: (tier: QualityTier) => void;
 }
 
 interface MoonRuntime {
   def: MoonDefinition;
   group: THREE.Group;
   mesh: THREE.Mesh;
+  orbitLine: THREE.LineLoop;
+  orbitMat: THREE.LineBasicMaterial;
+  orbitOpacity: number;
 }
 
 interface PlanetRuntime {
@@ -70,9 +96,11 @@ interface PlanetRuntime {
   tiltGroup: THREE.Group;
   surfaceMesh: THREE.Mesh;
   cloudMesh?: THREE.Mesh;
+  nightLightsMat?: THREE.ShaderMaterial;
+  ringShadowMat?: THREE.ShaderMaterial;
   hitMesh: THREE.Mesh;
-  orbitLine: THREE.Line;
-  orbitBaseMaterial: THREE.LineBasicMaterial;
+  orbitLine: THREE.LineLoop;
+  orbitWakeMaterial: THREE.ShaderMaterial;
   selectionRing: THREE.Mesh;
   moons: MoonRuntime[];
   worldPos: THREE.Vector3;
@@ -82,6 +110,8 @@ interface PlanetRuntime {
   lastTrueAnomalyRad: number;
   lastPhase: number;
 }
+
+const TWO_PI = Math.PI * 2;
 
 // Module-scope reusable scratch math objects (zero GC in render loop)
 const _vec3A = new THREE.Vector3();
@@ -95,19 +125,24 @@ const _dummyEuler = new THREE.Euler();
 const _dummyScale = new THREE.Vector3();
 const _dummyColor = new THREE.Color();
 
-function detectSoftwareGl(): boolean {
+function getGpuRendererString(): string {
   try {
     const probe = document.createElement('canvas');
     const gl = probe.getContext('webgl2') || probe.getContext('webgl');
-    if (!gl) return true;
+    if (!gl) return 'Software';
     const ext = gl.getExtension('WEBGL_debug_renderer_info');
     const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
     const gpu = String(gl.getParameter(param) || '');
     gl.getExtension('WEBGL_lose_context')?.loseContext();
-    return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+    return gpu;
   } catch {
-    return true;
+    return '';
   }
+}
+
+function normalizeAngleRad(rad: number): number {
+  const m = rad % TWO_PI;
+  return m < 0 ? m + TWO_PI : m;
 }
 
 /** Builds a radial-UV annulus geometry so ring textures map 0 (inner) -> 1 (outer) cleanly. */
@@ -122,16 +157,14 @@ function createRadialRingGeometry(
   const indices: number[] = [];
 
   for (let i = 0; i <= segments; i += 1) {
-    const angle = (i / segments) * Math.PI * 2;
+    const angle = (i / segments) * TWO_PI;
     const cos = Math.cos(angle);
     const sin = Math.sin(angle);
     const uCoord = i / segments;
 
-    // Inner vertex
     positions.push(cos * innerRadius, 0, sin * innerRadius);
     uvs.push(0, uCoord);
 
-    // Outer vertex
     positions.push(cos * outerRadius, 0, sin * outerRadius);
     uvs.push(1, uCoord);
   }
@@ -164,7 +197,7 @@ function createHabitableZoneGeometry(
   const indices: number[] = [];
 
   for (let i = 0; i <= segments; i += 1) {
-    const angle = (i / segments) * Math.PI * 2;
+    const angle = (i / segments) * TWO_PI;
     const cos = Math.cos(angle);
     const sin = Math.sin(angle);
     const u = i / segments;
@@ -199,10 +232,25 @@ export class OrreryEngine {
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
   private controls: OrbitControls;
-  private isSoftwareGl: boolean;
-  private maxAnisotropy: number;
 
+  private gpuRendererString: string;
+  private isSoftwareGl: boolean;
+  private qualityPreference: QualityPreference;
+  private qualityTier: QualityTier;
+  private qualityConfig: QualityConfig;
+  private hardwareMaxAnisotropy: number;
+
+  // Optional selective bloom pipeline (High tier on real GPU only)
+  private composer: EffectComposer | null = null;
+  private bloomPass: UnrealBloomPass | null = null;
+  private outputPass: OutputPass | null = null;
+
+  // Background VFX groups rebuilt on quality tier change
   private starFieldGroup: THREE.Group;
+  private starFieldMat: THREE.ShaderMaterial | null = null;
+  private eclipticDustPoints: THREE.Points | null = null;
+  private eclipticDustMat: THREE.ShaderMaterial | null = null;
+
   private systemGroup: THREE.Group;
   private orreryFrameGroup: THREE.Group;
   private envTarget: THREE.WebGLRenderTarget | null = null;
@@ -226,12 +274,13 @@ export class OrreryEngine {
   private hzMode: HabitableZoneMode = 'conservative';
   private reduceMotion = false;
 
-  // Camera transition state
+  // Camera transition & subtle system-switch warp state
   private transitionActive = false;
   private desiredCamOffset = new THREE.Vector3();
   private desiredTarget = new THREE.Vector3();
   private desiredCamPos = new THREE.Vector3();
   private followTrackingBody = false;
+  private warpProgress = 1;
 
   // Pointer drag detection to distinguish click vs orbit drag
   private pointerDownX = 0;
@@ -252,7 +301,7 @@ export class OrreryEngine {
   private elapsedSec = 0;
   private lastTelemetryEmitMs = 0;
 
-  // Resource tracking for clean disposal on system switch
+  // Resource tracking for clean disposal on system switch (cached textures are managed by textures.ts)
   private disposableResources: Array<{ dispose: () => void }> = [];
   private resizeObserver: ResizeObserver;
 
@@ -260,12 +309,18 @@ export class OrreryEngine {
     container: HTMLElement,
     initialSystem: StarSystemDefinition,
     callbacks: OrreryCallbacks,
+    initialQualityPreference: QualityPreference = 'auto',
   ) {
     this.container = container;
     this.callbacks = callbacks;
     this.currentSystem = initialSystem;
     this.timeScale = initialSystem.defaultTimeScale;
-    this.isSoftwareGl = detectSoftwareGl();
+
+    this.gpuRendererString = getGpuRendererString();
+    this.isSoftwareGl = isSoftwareRendererString(this.gpuRendererString);
+    this.qualityPreference = initialQualityPreference;
+    this.qualityTier = resolveQualityTier(this.qualityPreference, this.gpuRendererString);
+    this.qualityConfig = getQualityConfig(this.qualityTier);
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: !this.isSoftwareGl,
@@ -274,9 +329,7 @@ export class OrreryEngine {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.04;
-    this.renderer.setPixelRatio(
-      this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2),
-    );
+    this.renderer.setPixelRatio(this.getEffectivePixelRatio());
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -289,13 +342,13 @@ export class OrreryEngine {
     this.renderer.domElement.setAttribute('data-testid', 'orrery-canvas');
     container.appendChild(this.renderer.domElement);
 
-    this.maxAnisotropy = Math.min(this.renderer.capabilities.getMaxAnisotropy(), 8);
+    this.hardwareMaxAnisotropy = Math.min(this.renderer.capabilities.getMaxAnisotropy(), 8);
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#05070c');
     this.scene.fog = new THREE.FogExp2('#05070c', 0.0014);
 
-    // Studio environment reflection for metallic brass orrery rings & specular highlights
+    // Studio environment reflection kept bright for metallic brass orrery bezel (planets use low envMapIntensity)
     const pmremGenerator = new THREE.PMREMGenerator(this.renderer);
     this.envTarget = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
     this.scene.environment = this.envTarget.texture;
@@ -312,26 +365,24 @@ export class OrreryEngine {
     this.controls.enablePan = true;
 
     this.controls.addEventListener('start', () => {
-      // User took manual control — immediately cancel scripted fly-to so camera never fights drag
       this.transitionActive = false;
     });
 
-    // Warm/Cool astronomical lighting rig
-    const hemiLight = new THREE.HemisphereLight('#8eaad9', '#1e1926', 0.36);
+    // Crisp astronomical terminator lighting rig with subtle cool night-side relief fill
+    const hemiLight = new THREE.HemisphereLight('#8eaad9', '#191522', 0.26);
     this.scene.add(hemiLight);
 
-    // Soft cool rim directional fill for night-side relief reading
-    const rimLight = new THREE.DirectionalLight('#6488b3', 0.32);
+    const rimLight = new THREE.DirectionalLight('#6488b3', 0.22);
     rimLight.position.set(-80, 60, -100);
     this.scene.add(rimLight);
 
-    // Central star point light (updated tint per system)
-    this.starLight = new THREE.PointLight('#ffe4b5', 2.8, 0, 0.14);
+    this.starLight = new THREE.PointLight('#ffe4b5', 3.05, 0, 0.14);
     this.starLight.position.set(0, 0, 0);
     this.scene.add(this.starLight);
 
-    this.starFieldGroup = this.buildStarfield();
+    this.starFieldGroup = new THREE.Group();
     this.scene.add(this.starFieldGroup);
+    this.rebuildBackgroundVfx();
 
     this.orreryFrameGroup = new THREE.Group();
     this.scene.add(this.orreryFrameGroup);
@@ -339,9 +390,10 @@ export class OrreryEngine {
     this.systemGroup = new THREE.Group();
     this.scene.add(this.systemGroup);
 
+    this.configureComposer(width, height);
     this.loadSystem(initialSystem, false);
+    this.callbacks.onQualityTierChange?.(this.qualityTier);
 
-    // Pre-warm shaders on real GPUs
     if (!this.isSoftwareGl) {
       this.renderer.compile(this.scene, this.camera);
     }
@@ -356,68 +408,224 @@ export class OrreryEngine {
     this.tick();
   }
 
-  private buildStarfield(): THREE.Group {
-    const group = new THREE.Group();
-    const count = 2400;
+  private getEffectivePixelRatio(): number {
+    if (this.isSoftwareGl) return 1;
+    return Math.min(window.devicePixelRatio || 1, this.qualityConfig.pixelRatioCap);
+  }
+
+  private getEffectiveAnisotropy(): number {
+    return Math.max(1, Math.min(this.hardwareMaxAnisotropy, this.qualityConfig.maxAnisotropyCap));
+  }
+
+  private disposeComposer() {
+    if (this.bloomPass) {
+      this.bloomPass.dispose();
+      this.bloomPass = null;
+    }
+    if (this.outputPass) {
+      this.outputPass.dispose();
+      this.outputPass = null;
+    }
+    if (this.composer) {
+      this.composer.dispose();
+      this.composer = null;
+    }
+  }
+
+  private configureComposer(width: number, height: number) {
+    this.disposeComposer();
+    if (!this.qualityConfig.enableBloom || this.isSoftwareGl) {
+      return;
+    }
+    const renderTarget = new THREE.WebGLRenderTarget(
+      Math.max(1, Math.floor(width * this.getEffectivePixelRatio())),
+      Math.max(1, Math.floor(height * this.getEffectivePixelRatio())),
+      {
+        type: THREE.HalfFloatType,
+      },
+    );
+    const composer = new EffectComposer(this.renderer, renderTarget);
+    composer.setPixelRatio(this.getEffectivePixelRatio());
+    composer.setSize(width, height);
+
+    const renderPass = new RenderPass(this.scene, this.camera);
+    composer.addPass(renderPass);
+
+    const bloomPass = new UnrealBloomPass(
+      new THREE.Vector2(width, height),
+      0.38,
+      0.34,
+      0.88,
+    );
+    composer.addPass(bloomPass);
+
+    const outputPass = new OutputPass();
+    composer.addPass(outputPass);
+
+    this.composer = composer;
+    this.bloomPass = bloomPass;
+    this.outputPass = outputPass;
+  }
+
+  private renderActivePath() {
+    if (this.composer) {
+      this.composer.render();
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
+  }
+
+  private disposeBackgroundVfx() {
+    this.starFieldGroup.traverse((obj) => {
+      if (obj instanceof THREE.Points || obj instanceof THREE.Mesh) {
+        obj.geometry.dispose();
+        if (Array.isArray(obj.material)) {
+          for (const mat of obj.material) mat.dispose();
+        } else {
+          obj.material.dispose();
+        }
+      }
+    });
+    this.starFieldGroup.clear();
+    this.starFieldMat = null;
+    this.eclipticDustPoints = null;
+    this.eclipticDustMat = null;
+  }
+
+  private rebuildBackgroundVfx() {
+    this.disposeBackgroundVfx();
+    const pr = this.getEffectivePixelRatio();
+
+    // 1. Twinkling parallax starfield (Points custom shader)
+    const count = this.qualityConfig.starCount;
     const positions = new Float32Array(count * 3);
     const colors = new Float32Array(count * 3);
+    const sizes = new Float32Array(count);
+    const phases = new Float32Array(count);
 
     const spectralPalette = [
-      new THREE.Color('#c8dcff'), // B/A blue-white
-      new THREE.Color('#f4f7ff'), // F white
-      new THREE.Color('#fff2d6'), // G pale yellow
-      new THREE.Color('#ffd3a8'), // K pale orange
-      new THREE.Color('#ffb394'), // M soft amber-red
+      new THREE.Color('#c8dcff'),
+      new THREE.Color('#f4f7ff'),
+      new THREE.Color('#fff2d6'),
+      new THREE.Color('#ffd3a8'),
+      new THREE.Color('#ffb394'),
     ];
 
     for (let i = 0; i < count; i += 1) {
-      // Deterministic pseudo-random distribution on outer sphere
       const s1 = Math.sin(i * 12.9898 + 4.1414) * 43758.5453;
       const s2 = Math.sin(i * 78.233 + 1.5432) * 23421.631;
       const s3 = Math.sin(i * 39.425 + 9.281) * 52913.124;
+      const s4 = Math.sin(i * 63.726 + 5.712) * 31942.517;
       const u = s1 - Math.floor(s1);
       const v = s2 - Math.floor(s2);
       const w = s3 - Math.floor(s3);
+      const q = s4 - Math.floor(s4);
 
-      const theta = u * Math.PI * 2;
-      // Slightly concentrate some stars near a tilted galactic plane band
-      const isBand = i < 800;
-      const phi = isBand
-        ? Math.PI / 2 + (v - 0.5) * 0.42
-        : Math.acos(2 * v - 1);
+      const theta = u * TWO_PI;
+      const isBand = i < count * 0.36;
+      const phi = isBand ? Math.PI / 2 + (v - 0.5) * 0.42 : Math.acos(2 * v - 1);
       const r = 340 + w * 260;
 
-      const x = r * Math.sin(phi) * Math.cos(theta);
-      const y = r * Math.cos(phi);
-      const z = r * Math.sin(phi) * Math.sin(theta);
-
-      positions[i * 3] = x;
-      positions[i * 3 + 1] = y;
-      positions[i * 3 + 2] = z;
+      positions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+      positions[i * 3 + 1] = r * Math.cos(phi);
+      positions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
 
       const tint = spectralPalette[i % spectralPalette.length];
-      const brightness = 0.5 + 0.5 * (Math.sin(i * 3.17) * 0.5 + 0.5);
+      const brightness = 0.46 + 0.54 * q;
       colors[i * 3] = tint.r * brightness;
       colors[i * 3 + 1] = tint.g * brightness;
       colors[i * 3 + 2] = tint.b * brightness;
+
+      sizes[i] = 1.2 + Math.pow(q, 2.2) * 2.8;
+      phases[i] = q;
     }
 
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    const mat = new THREE.PointsMaterial({
-      size: 1.55,
-      sizeAttenuation: true,
-      vertexColors: true,
-      transparent: true,
-      opacity: 0.9,
-      depthWrite: false,
-      fog: false,
-    });
-    const points = new THREE.Points(geo, mat);
-    points.rotation.z = 0.42; // Galactic tilt
-    group.add(points);
-    return group;
+    const starGeo = new THREE.BufferGeometry();
+    starGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    starGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    starGeo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+    starGeo.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
+    this.starFieldMat = createTwinkleStarfieldMaterial(pr);
+    this.starFieldMat.uniforms.uMotionScale.value = this.reduceMotion ? 0.0 : 1.0;
+
+    const starPoints = new THREE.Points(starGeo, this.starFieldMat);
+    starPoints.rotation.z = 0.42;
+    this.starFieldGroup.add(starPoints);
+
+    // 2. Procedural tilted Milky Way band (1 BackSide sphere, zero external textures)
+    const milkyGeo = new THREE.SphereGeometry(680, 32, 20);
+    const milkyMat = createMilkyWayBandMaterial();
+    milkyMat.uniforms.uIntensity.value = this.qualityTier === 'low' ? 0.16 : 0.24;
+    const milkyMesh = new THREE.Mesh(milkyGeo, milkyMat);
+    milkyMesh.rotation.z = 0.42;
+    milkyMesh.rotation.y = 0.85;
+    this.starFieldGroup.add(milkyMesh);
+
+    // 3. Ecliptic stardust (0 on Low tier to save draw calls & fillrate)
+    const dustCount = this.qualityConfig.dustCount;
+    if (dustCount > 0) {
+      const dPos = new Float32Array(dustCount * 3);
+      const dPhase = new Float32Array(dustCount);
+      const dSize = new Float32Array(dustCount);
+      for (let i = 0; i < dustCount; i += 1) {
+        const s1 = Math.sin(i * 51.13 + 2.71) * 43758.5453;
+        const s2 = Math.sin(i * 29.77 + 6.13) * 29431.213;
+        const s3 = Math.sin(i * 83.19 + 0.91) * 18371.931;
+        const u = s1 - Math.floor(s1);
+        const v = s2 - Math.floor(s2);
+        const w = s3 - Math.floor(s3);
+        const rad = 18 + u * 118;
+        const ang = v * TWO_PI;
+        dPos[i * 3] = Math.cos(ang) * rad;
+        dPos[i * 3 + 1] = (w - 0.5) * 12;
+        dPos[i * 3 + 2] = Math.sin(ang) * rad;
+        dPhase[i] = w;
+        dSize[i] = 0.9 + u * 1.4;
+      }
+      const dustGeo = new THREE.BufferGeometry();
+      dustGeo.setAttribute('position', new THREE.BufferAttribute(dPos, 3));
+      dustGeo.setAttribute('aPhase', new THREE.BufferAttribute(dPhase, 1));
+      dustGeo.setAttribute('aSize', new THREE.BufferAttribute(dSize, 1));
+      this.eclipticDustMat = createEclipticDustMaterial(pr);
+      this.eclipticDustPoints = new THREE.Points(dustGeo, this.eclipticDustMat);
+      this.starFieldGroup.add(this.eclipticDustPoints);
+    }
+  }
+
+  public getQualityTier(): QualityTier {
+    return this.qualityTier;
+  }
+
+  public getQualityPreference(): QualityPreference {
+    return this.qualityPreference;
+  }
+
+  /**
+   * Switches GPU quality preset seamlessly without resetting simulation epoch,
+   * time scale, active focus, or camera angle. Old resolution textures are freed
+   * from the cache immediately after the new tier finishes mounting.
+   */
+  public setQualityPreference(pref: QualityPreference) {
+    this.qualityPreference = pref;
+    const nextTier = resolveQualityTier(pref, this.gpuRendererString);
+    if (nextTier === this.qualityTier) {
+      this.callbacks.onQualityTierChange?.(this.qualityTier);
+      return;
+    }
+
+    this.qualityTier = nextTier;
+    this.qualityConfig = getQualityConfig(nextTier);
+
+    const width = Math.max(this.container.clientWidth, 1);
+    const height = Math.max(this.container.clientHeight, 1);
+    this.renderer.setPixelRatio(this.getEffectivePixelRatio());
+    this.renderer.setSize(width, height);
+
+    this.rebuildBackgroundVfx();
+    this.configureComposer(width, height);
+    this.loadSystem(this.currentSystem, false, { preserveState: true });
+    disposeTexturesNotMatchingResolution(this.qualityConfig.textureSize);
+    this.callbacks.onQualityTierChange?.(this.qualityTier);
   }
 
   private clearCurrentSystem() {
@@ -441,22 +649,49 @@ export class OrreryEngine {
     return item;
   }
 
-  public loadSystem(system: StarSystemDefinition, animateCamera = true) {
+  public loadSystem(
+    system: StarSystemDefinition,
+    animateCamera = true,
+    options?: { preserveState?: boolean },
+  ) {
+    const preserve = Boolean(options?.preserveState);
+    const prevEpochDays = this.epochDays;
+    const prevTimeScale = this.timeScale;
+    const prevFocusedBodyId = this.focusedBodyId;
+    const prevFollowTracking = this.followTrackingBody;
+    const prevCamPos = _vec3A.copy(this.camera.position);
+    const prevTarget = _vec3B.copy(this.controls.target);
+
     this.clearCurrentSystem();
     this.currentSystem = system;
-    this.epochDays = 0;
-    this.timeScale = system.defaultTimeScale;
-    this.focusedBodyId = null;
-    this.hoveredBodyId = null;
-    this.followTrackingBody = false;
+
+    if (preserve) {
+      this.epochDays = prevEpochDays;
+      this.timeScale = prevTimeScale;
+      this.focusedBodyId = prevFocusedBodyId;
+      this.followTrackingBody = prevFollowTracking;
+      this.hoveredBodyId = null;
+    } else {
+      this.epochDays = 0;
+      this.timeScale = system.defaultTimeScale;
+      this.focusedBodyId = null;
+      this.hoveredBodyId = null;
+      this.followTrackingBody = false;
+      this.warpProgress =
+        this.qualityConfig.enableWarpTransition && !this.reduceMotion && animateCamera ? 0 : 1;
+    }
 
     this.starLight.color.set(system.star.color);
-    this.starLight.intensity = system.id === 'solar-system' ? 2.9 : 2.5;
+    this.starLight.intensity = system.id === 'solar-system' ? 3.1 : 2.65;
 
-    // 1. Precision Orrery Astrometric Ecliptic Frame (metallic brass + compass dial)
+    const maxAniso = this.getEffectiveAnisotropy();
+    const isRedDwarf = system.star.spectralClass.trim().startsWith('M');
+    const bloomBoost = this.composer ? 1.24 : 1.0;
+
+    // 1. Precision Orrery Astrometric Ecliptic Frame (cached compass dial + shiny brass bezel)
     const compassOuter = system.eclipticRadius;
     const compassInner = system.eclipticRadius - 7.8;
-    const compassTex = this.trackDisposable(createOrreryCompassTexture(this.maxAnisotropy));
+    const compassTex = createOrreryCompassTexture(maxAniso);
     const compassGeo = this.trackDisposable(
       new THREE.PlaneGeometry(compassOuter * 2.1, compassOuter * 2.1),
     );
@@ -474,21 +709,22 @@ export class OrreryEngine {
     compassMesh.position.y = -0.35;
     this.orreryFrameGroup.add(compassMesh);
 
-    // Subtle metallic brushed brass outer bezel torus
     const brassMat = this.trackDisposable(
       new THREE.MeshStandardMaterial({
         color: '#b89452',
         metalness: 0.88,
         roughness: 0.28,
+        envMapIntensity: 1.25,
       }),
     );
-    const outerRingGeo = this.trackDisposable(new THREE.TorusGeometry(compassInner + 3.2, 0.22, 12, 128));
+    const outerRingGeo = this.trackDisposable(
+      new THREE.TorusGeometry(compassInner + 3.2, 0.22, 12, 128),
+    );
     const outerRingMesh = new THREE.Mesh(outerRingGeo, brassMat);
     outerRingMesh.rotation.x = Math.PI / 2;
     outerRingMesh.position.y = -0.38;
     this.orreryFrameGroup.add(outerRingMesh);
 
-    // Subtle dark titanium vernal-equinox cross-hairs (0° / 90° / 180° / 270°)
     const axisMat = this.trackDisposable(
       new THREE.LineBasicMaterial({
         color: '#536885',
@@ -499,41 +735,58 @@ export class OrreryEngine {
     for (const angleDeg of [0, 90]) {
       const rad = (angleDeg * Math.PI) / 180;
       const pts = [
-        new THREE.Vector3(Math.cos(rad) * system.star.visualRadius * 1.8, -0.34, Math.sin(rad) * system.star.visualRadius * 1.8),
-        new THREE.Vector3(Math.cos(rad) * (compassInner + 3.0), -0.34, Math.sin(rad) * (compassInner + 3.0)),
+        new THREE.Vector3(
+          Math.cos(rad) * system.star.visualRadius * 1.8,
+          -0.34,
+          Math.sin(rad) * system.star.visualRadius * 1.8,
+        ),
+        new THREE.Vector3(
+          Math.cos(rad) * (compassInner + 3.0),
+          -0.34,
+          Math.sin(rad) * (compassInner + 3.0),
+        ),
       ];
       const lineGeo = this.trackDisposable(new THREE.BufferGeometry().setFromPoints(pts));
       this.orreryFrameGroup.add(new THREE.Line(lineGeo, axisMat));
       const ptsOpp = [
-        new THREE.Vector3(-Math.cos(rad) * system.star.visualRadius * 1.8, -0.34, -Math.sin(rad) * system.star.visualRadius * 1.8),
-        new THREE.Vector3(-Math.cos(rad) * (compassInner + 3.0), -0.34, -Math.sin(rad) * (compassInner + 3.0)),
+        new THREE.Vector3(
+          -Math.cos(rad) * system.star.visualRadius * 1.8,
+          -0.34,
+          -Math.sin(rad) * system.star.visualRadius * 1.8,
+        ),
+        new THREE.Vector3(
+          -Math.cos(rad) * (compassInner + 3.0),
+          -0.34,
+          -Math.sin(rad) * (compassInner + 3.0),
+        ),
       ];
       const lineGeoOpp = this.trackDisposable(new THREE.BufferGeometry().setFromPoints(ptsOpp));
       this.orreryFrameGroup.add(new THREE.Line(lineGeoOpp, axisMat));
     }
 
-    // 2. Multi-part Host Star Group
+    // 2. Multi-part Host Star Group with spectral-class contrast
     const starGroup = new THREE.Group();
-    const starGeo = this.trackDisposable(new THREE.SphereGeometry(system.star.visualRadius, 48, 36));
+    const starSegs = Math.max(32, this.qualityConfig.sphereSegments);
+    const starGeo = this.trackDisposable(
+      new THREE.SphereGeometry(system.star.visualRadius, starSegs, Math.round(starSegs * 0.75)),
+    );
     this.starMaterial = this.trackDisposable(
-      createStarSurfaceMaterial(system.star.color, system.star.coronaColor),
+      createStarSurfaceMaterial(system.star.color, system.star.coronaColor, isRedDwarf, bloomBoost),
     );
     const starMesh = new THREE.Mesh(starGeo, this.starMaterial);
     starMesh.userData = { bodyId: system.star.id };
     starGroup.add(starMesh);
     this.hitTargets.push(starMesh);
 
-    // Inner Fresnel chromosphere halo
     const starAtmoGeo = this.trackDisposable(
-      new THREE.SphereGeometry(system.star.visualRadius * 1.12, 36, 28),
+      new THREE.SphereGeometry(system.star.visualRadius * 1.12, 32, 24),
     );
     const starAtmoMat = this.trackDisposable(
-      createAtmosphereMaterial(system.star.coronaColor, 0.85),
+      createAtmosphereMaterial(system.star.coronaColor, isRedDwarf ? 0.92 : 0.85),
     );
     starGroup.add(new THREE.Mesh(starAtmoGeo, starAtmoMat));
 
-    // Outer additive corona glow sprite
-    const glowTex = this.trackDisposable(createStarGlowTexture(system.star.coronaColor));
+    const glowTex = getOrCreateStarGlowTexture(system.star.coronaColor);
     const glowMat = this.trackDisposable(
       new THREE.SpriteMaterial({
         map: glowTex,
@@ -541,7 +794,7 @@ export class OrreryEngine {
         transparent: true,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
-        opacity: 0.9,
+        opacity: this.composer ? 0.72 : 0.88,
       }),
     );
     const glowSprite = new THREE.Sprite(glowMat);
@@ -549,7 +802,6 @@ export class OrreryEngine {
     glowSprite.scale.set(glowSize, glowSize, 1);
     starGroup.add(glowSprite);
 
-    // Precision brass equatorial gimbal collar around the star
     const collarGeo = this.trackDisposable(
       new THREE.TorusGeometry(system.star.visualRadius * 1.38, 0.08, 10, 64),
     );
@@ -582,7 +834,8 @@ export class OrreryEngine {
         new THREE.MeshStandardMaterial({
           color: '#b8b0a3',
           roughness: 0.92,
-          metalness: 0.06,
+          metalness: 0.05,
+          envMapIntensity: 0.06,
         }),
       );
       const inst = new THREE.InstancedMesh(rockGeo, rockMat, belt.count);
@@ -594,15 +847,20 @@ export class OrreryEngine {
         const aRand = s2 - Math.floor(s2);
         const yRand = s3 - Math.floor(s3);
 
-        const radius = belt.innerVisualRadius + rRand * (belt.outerVisualRadius - belt.innerVisualRadius);
-        const angle = aRand * Math.PI * 2;
+        const radius =
+          belt.innerVisualRadius + rRand * (belt.outerVisualRadius - belt.innerVisualRadius);
+        const angle = aRand * TWO_PI;
         const y = (yRand - 0.5) * belt.thickness;
 
         _dummyPos.set(Math.cos(angle) * radius, y, Math.sin(angle) * radius);
         _dummyEuler.set(rRand * Math.PI, aRand * Math.PI, yRand * Math.PI);
         _dummyQuat.setFromEuler(_dummyEuler);
         const scale = 0.45 + ((i * 37) % 100) / 80;
-        _dummyScale.set(scale * (0.85 + rRand * 0.4), scale * 0.72, scale * (0.9 + yRand * 0.35));
+        _dummyScale.set(
+          scale * (0.85 + rRand * 0.4),
+          scale * 0.72,
+          scale * (0.9 + yRand * 0.35),
+        );
         _dummyMatrix.compose(_dummyPos, _dummyQuat, _dummyScale);
         inst.setMatrixAt(i, _dummyMatrix);
 
@@ -617,7 +875,7 @@ export class OrreryEngine {
       this.systemGroup.add(inst);
     }
 
-    // 5. Build Planets, Orbits, Rings, Atmospheres, and Moons
+    // 5. Build Planets, LineLoop Wake Orbits, Ring Shadows, Earth Night Lights, and Moons
     for (const pDef of system.planets) {
       const runtime = this.buildPlanet(pDef);
       this.planetRuntimes.push(runtime);
@@ -625,22 +883,43 @@ export class OrreryEngine {
       this.systemGroup.add(runtime.rootGroup);
     }
 
-    // Position everything initially at epoch 0
+    if (preserve && this.focusedBodyId) {
+      for (const p of this.planetRuntimes) {
+        const isActive = p.def.id === this.focusedBodyId;
+        p.orbitWakeMaterial.uniforms.uBaseOpacity.value = isActive
+          ? 0.52
+          : p.def.habitability === 'habitable'
+            ? 0.48
+            : 0.28;
+        p.orbitWakeMaterial.uniforms.uTrailBoost.value = isActive ? 0.58 : 0.38;
+        for (const m of p.moons) {
+          m.orbitOpacity = isActive && this.showOrbits ? 0.28 : 0;
+          m.orbitMat.opacity = m.orbitOpacity;
+          m.orbitLine.visible = m.orbitOpacity > 0.01;
+        }
+      }
+    }
+
     this.updateOrbits(0);
     for (const p of this.planetRuntimes) {
       p.prevWorldPos.copy(p.worldPos);
     }
 
-    // Reset camera framing
-    const [cx, cy, cz] = system.defaultCameraPos;
-    if (animateCamera) {
-      this.desiredCamPos.set(cx, cy, cz);
-      this.desiredTarget.set(0, 0, 0);
-      this.transitionActive = true;
-    } else {
-      this.camera.position.set(cx, cy, cz);
-      this.controls.target.set(0, 0, 0);
+    if (preserve) {
+      this.camera.position.copy(prevCamPos);
+      this.controls.target.copy(prevTarget);
       this.controls.update();
+    } else {
+      const [cx, cy, cz] = system.defaultCameraPos;
+      if (animateCamera) {
+        this.desiredCamPos.set(cx, cy, cz);
+        this.desiredTarget.set(0, 0, 0);
+        this.transitionActive = true;
+      } else {
+        this.camera.position.set(cx, cy, cz);
+        this.controls.target.set(0, 0, 0);
+        this.controls.update();
+      }
     }
 
     this.labelSmoothState.clear();
@@ -654,41 +933,63 @@ export class OrreryEngine {
       }
     }
     this.callbacks.onLabelsReady(descriptors);
-    this.callbacks.onSelectBody(null);
+    if (!preserve) {
+      this.callbacks.onSelectBody(null);
+    }
     this.emitTelemetry(true);
   }
 
   private buildPlanet(def: PlanetDefinition): PlanetRuntime {
-    // Orbit curve line
-    const curvePts = generateOrbitCurvePoints(def.orbit, 160).map(
-      ([x, y, z]) => new THREE.Vector3(x, y, z),
+    const texRes = this.qualityConfig.textureSize;
+    const maxAniso = this.getEffectiveAnisotropy();
+    const orbitSegs = this.qualityConfig.orbitSegments;
+    const sphereSegs = this.qualityConfig.sphereSegments;
+
+    // 1. Orbit LineLoop with exact true-anomaly angle attribute (0 extra draw calls for orbital wake)
+    const rawPts = generateOrbitCurvePoints(def.orbit, orbitSegs);
+    const loopCount = orbitSegs;
+    const positions = new Float32Array(loopCount * 3);
+    const angles = new Float32Array(loopCount);
+    const e = Math.max(0, Math.min(0.98, def.orbit.eccentricity));
+    const sqrtOneMinusE2 = Math.sqrt(1 - e * e);
+
+    for (let s = 0; s < loopCount; s += 1) {
+      const [x, y, z] = rawPts[s];
+      positions[s * 3] = x;
+      positions[s * 3 + 1] = y;
+      positions[s * 3 + 2] = z;
+
+      const E = (s / loopCount) * TWO_PI;
+      angles[s] = normalizeAngleRad(Math.atan2(sqrtOneMinusE2 * Math.sin(E), Math.cos(E) - e));
+    }
+
+    const orbitGeo = this.trackDisposable(new THREE.BufferGeometry());
+    orbitGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    orbitGeo.setAttribute('aAngle', new THREE.BufferAttribute(angles, 1));
+
+    const orbitWakeMaterial = this.trackDisposable(
+      createOrbitalWakeMaterial(
+        def.orbitColor,
+        def.habitability === 'habitable' ? 0.52 : 0.3,
+      ),
     );
-    const orbitGeo = this.trackDisposable(new THREE.BufferGeometry().setFromPoints(curvePts));
-    const orbitMat = this.trackDisposable(
-      new THREE.LineBasicMaterial({
-        color: def.orbitColor,
-        transparent: true,
-        opacity: def.habitability === 'habitable' ? 0.52 : 0.3,
-      }),
-    );
-    const orbitLine = new THREE.Line(orbitGeo, orbitMat);
+    const orbitLine = new THREE.LineLoop(orbitGeo, orbitWakeMaterial);
     orbitLine.visible = this.showOrbits;
 
-    // Root positioned along orbit
+    // 2. Root & axial tilt frame
     const rootGroup = new THREE.Group();
-
-    // Tilted axial frame
     const tiltGroup = new THREE.Group();
     tiltGroup.rotation.z = THREE.MathUtils.degToRad(def.axialTiltDeg);
     rootGroup.add(tiltGroup);
 
-    // Procedural PBR textures
-    const { map, bumpMap } = createPlanetTextures(def, this.maxAnisotropy);
-    this.trackDisposable(map);
-    this.trackDisposable(bumpMap);
+    // 3. Cached procedural PBR textures (owned by textures.ts cache)
+    const { map, bumpMap } = getOrCreatePlanetTextures(def, texRes, maxAniso);
 
-    const surfaceGeo = this.trackDisposable(new THREE.SphereGeometry(def.visualRadius, 40, 28));
-    const isGas = def.kind === 'gas-giant' || def.kind === 'ice-giant' || def.kind === 'sub-neptune';
+    const surfaceGeo = this.trackDisposable(
+      new THREE.SphereGeometry(def.visualRadius, sphereSegs, Math.round(sphereSegs * 0.7)),
+    );
+    const isGas =
+      def.kind === 'gas-giant' || def.kind === 'ice-giant' || def.kind === 'sub-neptune';
     const surfaceMat = this.trackDisposable(
       new THREE.MeshStandardMaterial({
         map,
@@ -696,18 +997,36 @@ export class OrreryEngine {
         bumpScale: isGas ? 0.01 : 0.06,
         roughness: isGas ? 0.88 : def.kind === 'ocean' ? 0.58 : 0.84,
         metalness: 0.02,
-        envMapIntensity: 0.24,
+        envMapIntensity: 0.04,
       }),
     );
     const surfaceMesh = new THREE.Mesh(surfaceGeo, surfaceMat);
     tiltGroup.add(surfaceMesh);
 
-    // Optional cloud layer
+    // 4. Optional Earth procedural night city lights (terminator-masked additive layer)
+    let nightLightsMat: THREE.ShaderMaterial | undefined;
+    if (def.id === 'earth') {
+      const nightTex = getOrCreateEarthNightLightsTexture(texRes, maxAniso);
+      const nightGeo = this.trackDisposable(
+        new THREE.SphereGeometry(def.visualRadius * 1.005, sphereSegs, Math.round(sphereSegs * 0.7)),
+      );
+      nightLightsMat = this.trackDisposable(createEarthNightLightsMaterial(nightTex));
+      const nightMesh = new THREE.Mesh(nightGeo, nightLightsMat);
+      nightMesh.renderOrder = 1;
+      // Attach directly to surfaceMesh so city lights stay locked to continents during axial rotation
+      surfaceMesh.add(nightMesh);
+    }
+
+    // 5. Optional cloud layer
     let cloudMesh: THREE.Mesh | undefined;
     if (def.palette.clouds) {
-      const cloudTex = this.trackDisposable(createCloudTexture(def.id));
+      const cloudTex = getOrCreateCloudTexture(def.id, texRes);
       const cloudGeo = this.trackDisposable(
-        new THREE.SphereGeometry(def.visualRadius * 1.028, 32, 22),
+        new THREE.SphereGeometry(
+          def.visualRadius * 1.028,
+          Math.max(24, Math.round(sphereSegs * 0.8)),
+          Math.max(18, Math.round(sphereSegs * 0.55)),
+        ),
       );
       const cloudMat = this.trackDisposable(
         new THREE.MeshStandardMaterial({
@@ -715,7 +1034,7 @@ export class OrreryEngine {
           transparent: true,
           opacity: def.id === 'venus' ? 0.65 : 0.55,
           roughness: 0.92,
-          envMapIntensity: 0.2,
+          envMapIntensity: 0.03,
           depthWrite: false,
         }),
       );
@@ -723,10 +1042,14 @@ export class OrreryEngine {
       tiltGroup.add(cloudMesh);
     }
 
-    // Optional Fresnel atmospheric rim shell
+    // 6. Optional Fresnel atmospheric rim shell
     if (def.atmosphereIntensity > 0 && def.palette.atmosphere) {
       const atmoGeo = this.trackDisposable(
-        new THREE.SphereGeometry(def.visualRadius * 1.09, 32, 22),
+        new THREE.SphereGeometry(
+          def.visualRadius * 1.09,
+          Math.max(24, Math.round(sphereSegs * 0.8)),
+          Math.max(18, Math.round(sphereSegs * 0.55)),
+        ),
       );
       const atmoMat = this.trackDisposable(
         createAtmosphereMaterial(def.palette.atmosphere, def.atmosphereIntensity),
@@ -736,9 +1059,10 @@ export class OrreryEngine {
       tiltGroup.add(atmoMesh);
     }
 
-    // Optional Planetary Rings (Saturn, Uranus, Proxima c)
+    // 7. Optional Planetary Rings with analytic ray-sphere shadow occlusion
+    let ringShadowMat: THREE.ShaderMaterial | undefined;
     if (def.rings) {
-      const ringTex = this.trackDisposable(createRingTexture(def.rings, this.maxAnisotropy));
+      const ringTex = getOrCreateRingTexture(def.id, def.rings, texRes, maxAniso);
       const ringGeo = this.trackDisposable(
         createRadialRingGeometry(
           def.visualRadius * def.rings.innerScale,
@@ -746,24 +1070,15 @@ export class OrreryEngine {
           108,
         ),
       );
-      const ringMat = this.trackDisposable(
-        new THREE.MeshStandardMaterial({
-          map: ringTex,
-          transparent: true,
-          opacity: 0.95,
-          roughness: 0.88,
-          metalness: 0.02,
-          envMapIntensity: 0.22,
-          side: THREE.DoubleSide,
-          depthWrite: false,
-        }),
+      ringShadowMat = this.trackDisposable(
+        createRingShadowMaterial(ringTex, def.visualRadius, 0.95),
       );
-      const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+      const ringMesh = new THREE.Mesh(ringGeo, ringShadowMat);
       ringMesh.renderOrder = 3;
       tiltGroup.add(ringMesh);
     }
 
-    // Subtle hover reticle ring (hidden during close-up focus so planetary rings stay unobstructed)
+    // 8. Hover reticle ring — kept `visible = false` when idle to save 8 draw calls in Sol Overview
     const selGeo = this.trackDisposable(
       new THREE.RingGeometry(def.visualRadius * 1.32, def.visualRadius * 1.37, 64),
     );
@@ -779,29 +1094,28 @@ export class OrreryEngine {
     const selectionRing = new THREE.Mesh(selGeo, selMat);
     selectionRing.rotation.x = -Math.PI / 2;
     selectionRing.position.y = -def.visualRadius * 0.9;
+    selectionRing.visible = false;
     rootGroup.add(selectionRing);
 
-    // Invisible slightly padded hit sphere for forgiving raycasting
+    // 9. Invisible slightly padded hit sphere for forgiving raycasting
     const hitGeo = this.trackDisposable(
       new THREE.SphereGeometry(Math.max(def.visualRadius * 1.65, 1.8), 16, 12),
     );
-    const hitMat = this.trackDisposable(
-      new THREE.MeshBasicMaterial({ visible: false }),
-    );
+    const hitMat = this.trackDisposable(new THREE.MeshBasicMaterial({ visible: false }));
     const hitMesh = new THREE.Mesh(hitGeo, hitMat);
     hitMesh.userData = { bodyId: def.id };
     rootGroup.add(hitMesh);
     this.hitTargets.push(hitMesh);
 
-    // Moons
+    // 10. Moons — orbit lines start hidden in Overview (saves 8 draw calls) and fade in on parent focus
     const moons: MoonRuntime[] = [];
     for (const mDef of def.moons) {
       const mGroup = new THREE.Group();
       const mOrbitPts: THREE.Vector3[] = [];
       const segs = 64;
       const incRad = THREE.MathUtils.degToRad(mDef.inclinationDeg);
-      for (let i = 0; i <= segs; i += 1) {
-        const a = (i / segs) * Math.PI * 2;
+      for (let i = 0; i < segs; i += 1) {
+        const a = (i / segs) * TWO_PI;
         const mx = Math.cos(a) * mDef.visualDistance;
         const mz = Math.sin(a) * mDef.visualDistance;
         const my = mz * Math.sin(incRad);
@@ -812,10 +1126,13 @@ export class OrreryEngine {
         new THREE.LineBasicMaterial({
           color: '#8ca1bd',
           transparent: true,
-          opacity: 0.2,
+          opacity: 0.0,
+          depthWrite: false,
         }),
       );
-      mGroup.add(new THREE.Line(mLineGeo, mLineMat));
+      const mOrbitLine = new THREE.LineLoop(mLineGeo, mLineMat);
+      mOrbitLine.visible = false;
+      mGroup.add(mOrbitLine);
 
       const mGeo = this.trackDisposable(new THREE.SphereGeometry(mDef.radius, 18, 14));
       const mMat = this.trackDisposable(
@@ -823,12 +1140,20 @@ export class OrreryEngine {
           color: mDef.color,
           roughness: 0.88,
           metalness: 0.04,
+          envMapIntensity: 0.04,
         }),
       );
       const mMesh = new THREE.Mesh(mGeo, mMat);
       mGroup.add(mMesh);
       rootGroup.add(mGroup);
-      moons.push({ def: mDef, group: mGroup, mesh: mMesh });
+      moons.push({
+        def: mDef,
+        group: mGroup,
+        mesh: mMesh,
+        orbitLine: mOrbitLine,
+        orbitMat: mLineMat,
+        orbitOpacity: 0,
+      });
     }
 
     return {
@@ -837,9 +1162,11 @@ export class OrreryEngine {
       tiltGroup,
       surfaceMesh,
       cloudMesh,
+      nightLightsMat,
+      ringShadowMat,
       hitMesh,
       orbitLine,
-      orbitBaseMaterial: orbitMat,
+      orbitWakeMaterial,
       selectionRing,
       moons,
       worldPos: new THREE.Vector3(),
@@ -886,6 +1213,9 @@ export class OrreryEngine {
   public setReduceMotion(reduced: boolean) {
     this.reduceMotion = reduced;
     this.controls.enableDamping = !this.isSoftwareGl && !reduced;
+    if (this.starFieldMat) {
+      this.starFieldMat.uniforms.uMotionScale.value = reduced ? 0.0 : 1.0;
+    }
   }
 
   public setPlaying(playing: boolean) {
@@ -900,6 +1230,13 @@ export class OrreryEngine {
     this.showOrbits = visible;
     for (const p of this.planetRuntimes) {
       p.orbitLine.visible = visible;
+      if (!visible) {
+        for (const m of p.moons) {
+          m.orbitOpacity = 0;
+          m.orbitMat.opacity = 0;
+          m.orbitLine.visible = false;
+        }
+      }
     }
   }
 
@@ -959,8 +1296,9 @@ export class OrreryEngine {
 
   /**
    * Captures the current 3D view into a PNG Blob.
-   * Renders synchronously and immediately copies pixels onto a temporary 2D canvas
-   * inside the same synchronous turn so async toBlob() never reads a cleared WebGL buffer.
+   * Renders synchronously through the active path (`composer.render()` when Bloom is active on High,
+   * else `renderer.render()`) and immediately copies pixels onto a temporary 2D canvas before
+   * drawing any watermark and calling `toBlob()`.
    */
   public captureFrame(watermark?: CaptureWatermark): Promise<Blob | null> {
     if (this.disposed) return Promise.resolve(null);
@@ -969,8 +1307,7 @@ export class OrreryEngine {
     const height = srcCanvas.height;
     if (width <= 0 || height <= 0) return Promise.resolve(null);
 
-    // Synchronous render + immediate 2D copy before returning control to the event loop
-    this.renderer.render(this.scene, this.camera);
+    this.renderActivePath();
     const tempCanvas = document.createElement('canvas');
     tempCanvas.width = width;
     tempCanvas.height = height;
@@ -990,13 +1327,11 @@ export class OrreryEngine {
       ctx.textAlign = 'right';
       ctx.textBaseline = 'bottom';
 
-      // Subtle dark scrim for guaranteed readability over bright stars or rings
       const boxW = Math.round(270 * scale);
       const boxH = Math.round(58 * scale);
       ctx.fillStyle = 'rgba(5, 7, 12, 0.72)';
       ctx.fillRect(width - padX - boxW, height - padY - boxH, boxW, boxH);
 
-      // Brass accent hairline along bottom edge of badge
       ctx.fillStyle = '#e2b866';
       ctx.fillRect(width - padX - boxW, height - padY - 2 * scale, boxW, 2 * scale);
 
@@ -1027,15 +1362,16 @@ export class OrreryEngine {
   public focusBody(bodyId: string | null) {
     this.focusedBodyId = bodyId;
 
-    // Update orbit highlight emphasis (hide thick selection ring during focus so rings stay clean)
     for (const p of this.planetRuntimes) {
       const isActive = p.def.id === bodyId;
-      p.orbitBaseMaterial.opacity = isActive
-        ? 0.42
+      p.orbitWakeMaterial.uniforms.uBaseOpacity.value = isActive
+        ? 0.52
         : p.def.habitability === 'habitable'
-          ? 0.52
+          ? 0.48
           : 0.28;
+      p.orbitWakeMaterial.uniforms.uTrailBoost.value = isActive ? 0.58 : 0.38;
       (p.selectionRing.material as THREE.MeshBasicMaterial).opacity = 0.0;
+      p.selectionRing.visible = false;
     }
 
     if (!bodyId) {
@@ -1065,10 +1401,8 @@ export class OrreryEngine {
     this.followTrackingBody = true;
     const r = runtime.def.visualRadius;
     const dist = runtime.def.rings ? r * 8.6 : Math.max(r * 6.0, 6.4);
-    // Approach from sunlit side oblique angle so planet shows crisp crescent/gibbous phase
     _vec3A.copy(runtime.worldPos).normalize();
     if (_vec3A.lengthSq() < 0.001) _vec3A.set(1, 0, 0);
-    // Perpendicular tangent offset
     _vec3B.set(-_vec3A.z, 0, _vec3A.x).normalize();
 
     this.desiredCamOffset
@@ -1086,6 +1420,7 @@ export class OrreryEngine {
 
   private updateOrbits(deltaSec: number) {
     const starMass = this.currentSystem.star.massSolar;
+    const wakeDirection = this.timeScale < 0 ? -1.0 : 1.0;
 
     for (const p of this.planetRuntimes) {
       p.prevWorldPos.copy(p.worldPos);
@@ -1099,24 +1434,58 @@ export class OrreryEngine {
       p.lastTrueAnomalyRad = state.trueAnomalyRad;
       p.lastPhase = state.phase;
 
-      // Spin planet along tilted axis (clamped readable visual rate)
-      const spinDir = p.def.rotationPeriodHours >= 0 ? 1 : -1;
-      const spinRate = 0.25 + (24 / Math.max(Math.abs(p.def.rotationPeriodHours), 8)) * 0.25;
-      p.surfaceMesh.rotation.y += spinDir * spinRate * deltaSec;
-      if (p.cloudMesh) {
-        p.cloudMesh.rotation.y += spinDir * (spinRate * 1.18) * deltaSec;
+      // Update orbital wake shader uniforms (0 extra draw calls)
+      p.orbitWakeMaterial.uniforms.uPlanetAnomaly.value = state.trueAnomalyRad;
+      p.orbitWakeMaterial.uniforms.uDirection.value = wakeDirection;
+
+      // Update Earth night city lights & ring shadow world positions
+      if (p.nightLightsMat) {
+        p.nightLightsMat.uniforms.uPlanetWorldPos.value.copy(p.worldPos);
+      }
+      if (p.ringShadowMat) {
+        p.ringShadowMat.uniforms.uPlanetWorldPos.value.copy(p.worldPos);
       }
 
-      // Orbit moons around parent planet using visually compressed period
+      // Deterministic axial rotation driven purely by epochDays & sidereal period (handles retrograde)
+      p.surfaceMesh.rotation.y = computeDeterministicAxialAngleRad(
+        this.epochDays,
+        p.def.rotationPeriodHours,
+      );
+      if (p.cloudMesh) {
+        p.cloudMesh.rotation.y = computeDeterministicAxialAngleRad(
+          this.epochDays,
+          p.def.rotationPeriodHours / 1.12,
+          0.35,
+        );
+      }
+
+      // Orbit moons & smoothly fade moon orbit lines in only when parent planet is focused
+      const showParentMoonOrbits = this.showOrbits && p.def.id === this.focusedBodyId;
+      const targetMoonOpacity = showParentMoonOrbits ? 0.28 : 0.0;
       for (const m of p.moons) {
         const period = m.def.visualOrbitPeriodDays;
         const incRad = THREE.MathUtils.degToRad(m.def.inclinationDeg);
         const angle =
           THREE.MathUtils.degToRad(m.def.initialAngleDeg) +
-          (this.epochDays / period) * Math.PI * 2;
+          (this.epochDays / period) * TWO_PI;
         const mx = Math.cos(angle) * m.def.visualDistance;
         const mz = Math.sin(angle) * m.def.visualDistance;
         m.mesh.position.set(mx, mz * Math.sin(incRad), mz * Math.cos(incRad));
+
+        if (this.reduceMotion || deltaSec <= 0) {
+          if (Math.abs(m.orbitOpacity - targetMoonOpacity) > 0.005) {
+            m.orbitOpacity = targetMoonOpacity;
+            m.orbitMat.opacity = m.orbitOpacity;
+            m.orbitLine.visible = m.orbitOpacity > 0.01;
+          }
+        } else if (Math.abs(m.orbitOpacity - targetMoonOpacity) > 0.005) {
+          m.orbitOpacity = THREE.MathUtils.damp(m.orbitOpacity, targetMoonOpacity, 8.0, deltaSec);
+          if (Math.abs(m.orbitOpacity - targetMoonOpacity) < 0.008) {
+            m.orbitOpacity = targetMoonOpacity;
+          }
+          m.orbitMat.opacity = m.orbitOpacity;
+          m.orbitLine.visible = m.orbitOpacity > 0.01;
+        }
       }
     }
   }
@@ -1145,7 +1514,6 @@ export class OrreryEngine {
     const targetOpacity = new Map<string, string>();
     const activeIds = new Set<string>();
 
-    // Star anchor
     const starId = this.currentSystem.star.id;
     const starEl = this.labelRefs.get(starId);
     if (starEl) {
@@ -1175,7 +1543,6 @@ export class OrreryEngine {
       }
     }
 
-    // Planet anchors (plus moon anchors ONLY when focused on their parent planet)
     for (const p of this.planetRuntimes) {
       const pId = p.def.id;
       const isFocused = pId === this.focusedBodyId;
@@ -1196,14 +1563,21 @@ export class OrreryEngine {
         if (inFrustum) {
           const sx = (_projVec.x * 0.5 + 0.5) * width;
           const sy = (-_projVec.y * 0.5 + 0.5) * height;
-          const size = this.labelSizes.get(pId) ?? { width: compact ? 52 : 68, height: compact ? 18 : 20 };
+          const size =
+            this.labelSizes.get(pId) ?? { width: compact ? 52 : 68, height: compact ? 18 : 20 };
           anchors.push({
             id: pId,
             anchorX: sx,
             anchorY: sy,
             width: size.width,
             height: size.height,
-            priority: isFocused ? 100 : isHovered ? 92 : p.def.habitability === 'habitable' ? 70 : 50,
+            priority: isFocused
+              ? 100
+              : isHovered
+                ? 92
+                : p.def.habitability === 'habitable'
+                  ? 70
+                  : 50,
             preferredOffsetY: compact ? -14 : -18,
           });
           targetOpacity.set(pId, isFocused || isHovered ? '1' : compact ? '0.86' : '0.84');
@@ -1213,7 +1587,6 @@ export class OrreryEngine {
         }
       }
 
-      // Moon labels strictly hidden in Overview and unfocused planets
       for (const m of p.moons) {
         const mId = m.def.id;
         if (!isFocused) {
@@ -1296,7 +1669,6 @@ export class OrreryEngine {
       }
     }
 
-    // Hide any stray registered label elements not active this frame
     this.labelRefs.forEach((_el, id) => {
       if (!activeIds.has(id)) {
         this.hideLabelAndLeader(id);
@@ -1378,27 +1750,42 @@ export class OrreryEngine {
     this.lastTimeMs = now;
     this.elapsedSec += delta;
 
-    // Advance orbital clock
     if (this.isPlaying) {
       this.epochDays += this.timeScale * delta;
     }
 
-    // Update animated star shader (subtle under reduceMotion)
+    const animTime = this.reduceMotion ? this.elapsedSec * 0.15 : this.elapsedSec;
     if (this.starMaterial) {
-      this.starMaterial.uniforms.uTime.value = this.reduceMotion
-        ? this.elapsedSec * 0.15
-        : this.elapsedSec;
+      this.starMaterial.uniforms.uTime.value = animTime;
+    }
+    if (this.starFieldMat) {
+      this.starFieldMat.uniforms.uTime.value = animTime;
+    }
+    if (this.eclipticDustMat) {
+      this.eclipticDustMat.uniforms.uTime.value = animTime;
+    }
+    if (this.eclipticDustPoints && !this.reduceMotion) {
+      this.eclipticDustPoints.rotation.y += delta * 0.008;
     }
 
-    // Slow ambient rotation on asteroid belt
+    // Brief smooth warp scale-in on system switch (instant under Low or reduceMotion)
+    if (this.warpProgress < 1) {
+      this.warpProgress = this.reduceMotion ? 1 : Math.min(1, this.warpProgress + delta * 2.2);
+      const eased = 1 - Math.pow(1 - this.warpProgress, 3);
+      const s = 0.92 + eased * 0.08;
+      this.systemGroup.scale.setScalar(s);
+      this.starFieldGroup.scale.setScalar(1.0 + (1 - eased) * 0.08);
+    } else if (this.systemGroup.scale.x !== 1) {
+      this.systemGroup.scale.setScalar(1);
+      this.starFieldGroup.scale.setScalar(1);
+    }
+
     if (this.asteroidBeltMesh && this.isPlaying && !this.reduceMotion) {
       this.asteroidBeltMesh.rotation.y += delta * 0.015 * Math.sign(this.timeScale || 1);
     }
 
-    // Update planetary & lunar Keplerian positions
-    this.updateOrbits(this.isPlaying ? delta : 0);
+    this.updateOrbits(delta);
 
-    // Track focused planet by adding its orbital displacement delta to both camera & target
     if (this.followTrackingBody && this.focusedBodyId) {
       const runtime = this.planetRuntimes.find((p) => p.def.id === this.focusedBodyId);
       if (runtime) {
@@ -1413,7 +1800,6 @@ export class OrreryEngine {
       }
     }
 
-    // Smooth exponential damping (or instant snap when reduceMotion is active)
     if (this.transitionActive) {
       if (this.reduceMotion) {
         this.controls.target.copy(this.desiredTarget);
@@ -1421,13 +1807,43 @@ export class OrreryEngine {
         this.transitionActive = false;
       } else {
         const lambda = 4.6;
-        this.controls.target.x = THREE.MathUtils.damp(this.controls.target.x, this.desiredTarget.x, lambda, delta);
-        this.controls.target.y = THREE.MathUtils.damp(this.controls.target.y, this.desiredTarget.y, lambda, delta);
-        this.controls.target.z = THREE.MathUtils.damp(this.controls.target.z, this.desiredTarget.z, lambda, delta);
+        this.controls.target.x = THREE.MathUtils.damp(
+          this.controls.target.x,
+          this.desiredTarget.x,
+          lambda,
+          delta,
+        );
+        this.controls.target.y = THREE.MathUtils.damp(
+          this.controls.target.y,
+          this.desiredTarget.y,
+          lambda,
+          delta,
+        );
+        this.controls.target.z = THREE.MathUtils.damp(
+          this.controls.target.z,
+          this.desiredTarget.z,
+          lambda,
+          delta,
+        );
 
-        this.camera.position.x = THREE.MathUtils.damp(this.camera.position.x, this.desiredCamPos.x, lambda, delta);
-        this.camera.position.y = THREE.MathUtils.damp(this.camera.position.y, this.desiredCamPos.y, lambda, delta);
-        this.camera.position.z = THREE.MathUtils.damp(this.camera.position.z, this.desiredCamPos.z, lambda, delta);
+        this.camera.position.x = THREE.MathUtils.damp(
+          this.camera.position.x,
+          this.desiredCamPos.x,
+          lambda,
+          delta,
+        );
+        this.camera.position.y = THREE.MathUtils.damp(
+          this.camera.position.y,
+          this.desiredCamPos.y,
+          lambda,
+          delta,
+        );
+        this.camera.position.z = THREE.MathUtils.damp(
+          this.camera.position.z,
+          this.desiredCamPos.z,
+          lambda,
+          delta,
+        );
 
         const posDist = this.camera.position.distanceTo(this.desiredCamPos);
         const tgtDist = this.controls.target.distanceTo(this.desiredTarget);
@@ -1438,7 +1854,7 @@ export class OrreryEngine {
     }
 
     this.controls.update();
-    this.renderer.render(this.scene, this.camera);
+    this.renderActivePath();
     this.updateLabels();
     this.emitTelemetry(false);
 
@@ -1453,9 +1869,24 @@ export class OrreryEngine {
     if (this.disposed) return;
     const width = Math.max(this.container.clientWidth, 1);
     const height = Math.max(this.container.clientHeight, 1);
+    const pr = this.getEffectivePixelRatio();
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
+    this.renderer.setPixelRatio(pr);
     this.renderer.setSize(width, height);
+    if (this.composer) {
+      this.composer.setPixelRatio(pr);
+      this.composer.setSize(width, height);
+    }
+    if (this.bloomPass) {
+      this.bloomPass.setSize(width, height);
+    }
+    if (this.starFieldMat) {
+      this.starFieldMat.uniforms.uPixelRatio.value = pr;
+    }
+    if (this.eclipticDustMat) {
+      this.eclipticDustMat.uniforms.uPixelRatio.value = pr;
+    }
     this.labelSmoothState.clear();
   }
 
@@ -1488,8 +1919,9 @@ export class OrreryEngine {
 
       for (const p of this.planetRuntimes) {
         if (p.def.id !== this.focusedBodyId) {
-          (p.selectionRing.material as THREE.MeshBasicMaterial).opacity =
-            p.def.id === hitId ? 0.55 : 0.0;
+          const hovered = p.def.id === hitId;
+          (p.selectionRing.material as THREE.MeshBasicMaterial).opacity = hovered ? 0.55 : 0.0;
+          p.selectionRing.visible = hovered;
         }
       }
     }
@@ -1498,7 +1930,7 @@ export class OrreryEngine {
   private onPointerUp = (e: PointerEvent) => {
     const dx = e.clientX - this.pointerDownX;
     const dy = e.clientY - this.pointerDownY;
-    if (Math.hypot(dx, dy) > 6) return; // Drag gesture, not click
+    if (Math.hypot(dx, dy) > 6) return;
 
     const hitId = this.getRaycastHit(e.clientX, e.clientY);
     if (hitId) {
@@ -1538,18 +1970,11 @@ export class OrreryEngine {
     dom.removeEventListener('webglcontextlost', this.onContextLost);
     dom.removeEventListener('webglcontextrestored', this.onContextRestored);
 
+    this.disposeComposer();
     this.clearCurrentSystem();
-    this.starFieldGroup.traverse((obj) => {
-      if (obj instanceof THREE.Points || obj instanceof THREE.Mesh) {
-        obj.geometry.dispose();
-        if (Array.isArray(obj.material)) {
-          for (const mat of obj.material) mat.dispose();
-        } else {
-          obj.material.dispose();
-        }
-      }
-    });
-    this.starFieldGroup.clear();
+    this.disposeBackgroundVfx();
+    disposeAllCachedTextures();
+
     if (this.envTarget) {
       this.envTarget.dispose();
       this.envTarget = null;

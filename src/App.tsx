@@ -26,6 +26,7 @@ import {
 } from './simulation/orbitalMath';
 import { telemetryStore } from './state/telemetryStore';
 import { OrreryEngine, type LabelDescriptor } from './three/OrreryEngine';
+import type { QualityPreference, QualityTier } from './three/qualityPresets';
 import type { HabitableZoneMode } from './types/orrery';
 import type { Rect } from './utils/labelLayout';
 import type { SearchCatalogItem } from './utils/searchCatalog';
@@ -39,6 +40,19 @@ const INITIAL_SYSTEM = getStarSystemById(INITIAL_URL_STATE.systemId);
 const REDUCE_MOTION_KEY = 'helios-orrery:reduce-motion';
 const HINT_DISMISSED_KEY = 'helios-orrery:hint-dismissed';
 const CHALLENGES_KEY = 'helios-orrery:challenges-v1';
+const QUALITY_PREF_KEY = 'helios-orrery:quality-v1';
+
+function readInitialQualityPreference(): QualityPreference {
+  try {
+    const stored = window.localStorage.getItem(QUALITY_PREF_KEY);
+    if (stored === 'low' || stored === 'medium' || stored === 'high' || stored === 'auto') {
+      return stored;
+    }
+    return 'auto';
+  } catch {
+    return 'auto';
+  }
+}
 
 function readInitialCompletedChallenges(): ChallengeId[] {
   try {
@@ -138,6 +152,10 @@ export default function App() {
   const [openedTrueScale, setOpenedTrueScale] = useState(false);
   const [openedCompareCrossSystem, setOpenedCompareCrossSystem] = useState(false);
   const [reduceMotion, setReduceMotion] = useState<boolean>(readInitialReduceMotion);
+  const [qualityPreference, setQualityPreference] = useState<QualityPreference>(
+    readInitialQualityPreference,
+  );
+  const [resolvedQualityTier, setResolvedQualityTier] = useState<QualityTier>('medium');
   const [hintDismissed, setHintDismissed] = useState<boolean>(readInitialHintDismissed);
 
   const activeSystem = getStarSystemById(systemId);
@@ -232,17 +250,23 @@ export default function App() {
     const container = mountRef.current;
     if (!container) return;
 
-    const engine = new OrreryEngine(container, INITIAL_SYSTEM, {
-      onSelectBody: (bodyId) => {
-        setSelectedBodyId(bodyId);
-        if (bodyId) dismissHint();
+    const engine = new OrreryEngine(
+      container,
+      INITIAL_SYSTEM,
+      {
+        onSelectBody: (bodyId) => {
+          setSelectedBodyId(bodyId);
+          if (bodyId) dismissHint();
+        },
+        onTelemetryUpdate: (snapshot) => {
+          telemetryStore.setSnapshot(snapshot);
+        },
+        onContextLost: (lost) => setContextLost(lost),
+        onLabelsReady: (nextLabels) => setLabels(nextLabels),
+        onQualityTierChange: (tier) => setResolvedQualityTier(tier),
       },
-      onTelemetryUpdate: (snapshot) => {
-        telemetryStore.setSnapshot(snapshot);
-      },
-      onContextLost: (lost) => setContextLost(lost),
-      onLabelsReady: (nextLabels) => setLabels(nextLabels),
-    });
+      readInitialQualityPreference(),
+    );
 
     engine.setReduceMotion(readInitialReduceMotion());
     engine.setHabitableZoneMode(INITIAL_URL_STATE.hzMode);
@@ -487,6 +511,16 @@ export default function App() {
 
   const handleToggleReduceMotion = useCallback(() => {
     setReduceMotion((prev) => !prev);
+  }, []);
+
+  const handleChangeQualityPreference = useCallback((pref: QualityPreference) => {
+    setQualityPreference(pref);
+    engineRef.current?.setQualityPreference(pref);
+    try {
+      window.localStorage.setItem(QUALITY_PREF_KEY, pref);
+    } catch {
+      // Ignore storage errors
+    }
   }, []);
 
   const handleChangeHzMode = useCallback(
@@ -751,6 +785,9 @@ export default function App() {
           <SettingsPopover
             reduceMotion={reduceMotion}
             onToggleReduceMotion={handleToggleReduceMotion}
+            qualityPreference={qualityPreference}
+            resolvedQualityTier={resolvedQualityTier}
+            onChangeQualityPreference={handleChangeQualityPreference}
           />
         </div>
 

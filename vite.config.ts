@@ -19,4 +19,17 @@ export default defineConfig({
       '@': rootDir,
     },
   },
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: 'three-addons', test: /node_modules[\\/]three[\\/]examples[\\/]/ },
+            { name: 'three-core', test: /node_modules[\\/]three[\\/]/ },
+            { name: 'react-vendor', test: /node_modules[\\/](react|react-dom)[\\/]/ },
+          ],
+        },
+      },
+    },
+  },
 });

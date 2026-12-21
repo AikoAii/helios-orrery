@@ -59,6 +59,14 @@ export interface TranslationDictionary {
   settings: {
     buttonLabel: string;
     title: string;
+    qualityLabel: string;
+    qualityNote: string;
+    qualityOptions: {
+      auto: string;
+      low: string;
+      medium: string;
+      high: string;
+    };
     reduceMotion: string;
     reduceMotionDesc: string;
     closeAria: string;
