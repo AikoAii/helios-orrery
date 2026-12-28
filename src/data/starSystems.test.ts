@@ -87,7 +87,7 @@ test('every moon and mission belongs to a valid planet with complete metadata', 
   }
 
   assert.equal(planetIds.size, 32);
-  assert.equal(totalMoons, 8);
+  assert.equal(totalMoons, 12);
   assert.equal(uniqueMissionIds.size, 19);
 });
 

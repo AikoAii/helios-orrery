@@ -181,6 +181,8 @@ export default function App() {
   const [showOrbits, setShowOrbits] = useState(INITIAL_URL_STATE.showOrbits);
   const [showLabels, setShowLabels] = useState(INITIAL_URL_STATE.showLabels);
   const [showHabitableZone, setShowHabitableZone] = useState(true);
+  const [showMissions, setShowMissions] = useState(true);
+  const [highlightedMissionId, setHighlightedMissionId] = useState<string | null>(null);
   const [hzMode, setHzMode] = useState<HabitableZoneMode>(INITIAL_URL_STATE.hzMode);
   const [scaleMode, setScaleMode] = useState<DistanceScaleMode>(INITIAL_URL_STATE.scaleMode);
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>(INITIAL_URL_STATE.cameraPreset);
@@ -307,6 +309,9 @@ export default function App() {
           setSelectedBodyId(bodyId);
           if (bodyId) dismissHint();
         },
+        onSelectMission: (_planetId, missionId) => {
+          setHighlightedMissionId(missionId);
+        },
         onTelemetryUpdate: (snapshot) => {
           telemetryStore.setSnapshot(snapshot);
         },
@@ -393,6 +398,7 @@ export default function App() {
       const nextSystem = getStarSystemById(nextId);
       setSystemId(nextSystem.id);
       setSelectedBodyId(null);
+      setHighlightedMissionId(null);
       setIsReversed(false);
       setTimeScale(nextSystem.defaultTimeScale);
       setIsPlaying(true);
@@ -614,6 +620,16 @@ export default function App() {
     setShowHabitableZone((prev) => {
       const next = !prev;
       engineRef.current?.setShowHabitableZone(next);
+      return next;
+    });
+  }, []);
+
+  const handleToggleMissions = useCallback(() => {
+    audioRef.current?.playBrassClick();
+    setShowMissions((prev) => {
+      const next = !prev;
+      engineRef.current?.setShowMissions(next);
+      if (!next) setHighlightedMissionId(null);
       return next;
     });
   }, []);
@@ -954,6 +970,7 @@ export default function App() {
           <TelemetryCard
             system={activeSystem}
             selectedBodyId={selectedBodyId}
+            highlightedMissionId={highlightedMissionId}
             onClose={handleCloseTelemetry}
             onCycleBody={handleCycleBody}
           />
@@ -975,6 +992,7 @@ export default function App() {
         showOrbits={showOrbits}
         showLabels={showLabels}
         showHabitableZone={showHabitableZone}
+        showMissions={showMissions}
         collapsed={dockCollapsed}
         onToggleCollapse={handleToggleCollapse}
         onSelectSystem={handleSelectSystem}
@@ -986,6 +1004,7 @@ export default function App() {
         onToggleOrbits={handleToggleOrbits}
         onToggleLabels={handleToggleLabels}
         onToggleHabitableZone={handleToggleHabitableZone}
+        onToggleMissions={handleToggleMissions}
         onJumpJ2000={handleJumpJ2000}
         onJumpLive={handleJumpLive}
         onJumpApside={handleJumpApside}

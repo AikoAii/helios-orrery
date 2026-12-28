@@ -243,6 +243,8 @@ export interface TranslationDictionary {
     habitableZone: string;
     habitableZoneShort: string;
     habitableZoneAria: string;
+    missions: string;
+    missionsAria: string;
     overview: string;
     play: string;
     pause: string;
@@ -406,6 +408,10 @@ export interface TranslationDictionary {
       nodeNone: string;
       nodeAscending: string;
       nodeDescending: string;
+      lightCurveTitle: string;
+      depthLabel: string;
+      fluxLabel: string;
+      noDipNote: string;
       kinds: Record<TransitEventKind, string>;
     };
   };

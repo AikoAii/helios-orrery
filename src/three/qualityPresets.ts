@@ -3,7 +3,7 @@ export type QualityTier = 'low' | 'medium' | 'high';
 
 export interface QualityConfig {
   tier: QualityTier;
-  textureSize: 256 | 512 | 1024;
+  textureSize: 256 | 512 | 1024 | 2048;
   starCount: number;
   dustCount: number;
   enableBloom: boolean;
@@ -47,15 +47,15 @@ export const QUALITY_CONFIGS: Record<QualityTier, QualityConfig> = {
   },
   high: {
     tier: 'high',
-    textureSize: 1024,
-    starCount: 3200,
-    dustCount: 520,
+    textureSize: 2048,
+    starCount: 5600,
+    dustCount: 950,
     enableBloom: true,
     pixelRatioCap: 2.0,
-    sphereSegments: 48,
-    orbitSegments: 180,
+    sphereSegments: 72,
+    orbitSegments: 256,
     enableWarpTransition: true,
-    maxAnisotropyCap: 8,
+    maxAnisotropyCap: 16,
   },
 };
 

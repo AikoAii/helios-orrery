@@ -51,7 +51,9 @@ test('resolveQualityTier promotes recognized discrete desktop GPUs to high with 
     const tier = resolveQualityTier('auto', gpu);
     assert.equal(tier, 'high', `expected high for: ${gpu}`);
     assert.equal(QUALITY_CONFIGS[tier].enableBloom, true);
-    assert.equal(QUALITY_CONFIGS[tier].textureSize, 1024);
+    assert.equal(QUALITY_CONFIGS[tier].textureSize, 2048);
+    assert.equal(QUALITY_CONFIGS[tier].starCount, 5600);
+    assert.equal(QUALITY_CONFIGS[tier].maxAnisotropyCap, 16);
   }
 });
 

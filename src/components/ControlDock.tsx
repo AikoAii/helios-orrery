@@ -10,6 +10,7 @@ import {
   Tag,
   CircleDot,
   Globe,
+  Rocket,
 } from 'lucide-react';
 import { useI18n } from '../i18n';
 import type { EquinoxSolsticeEvent } from '../simulation/orbitalMath';
@@ -25,6 +26,7 @@ interface ControlDockProps {
   showOrbits: boolean;
   showLabels: boolean;
   showHabitableZone: boolean;
+  showMissions: boolean;
   collapsed: boolean;
   onToggleCollapse: () => void;
   onSelectSystem: (systemId: string) => void;
@@ -36,6 +38,7 @@ interface ControlDockProps {
   onToggleOrbits: () => void;
   onToggleLabels: () => void;
   onToggleHabitableZone: () => void;
+  onToggleMissions: () => void;
   onJumpJ2000: () => void;
   onJumpLive: () => void;
   onJumpApside: (target: 'perihelion' | 'aphelion') => void;
@@ -57,6 +60,7 @@ export const ControlDock = memo(function ControlDock({
   showOrbits,
   showLabels,
   showHabitableZone,
+  showMissions,
   collapsed,
   onToggleCollapse,
   onSelectSystem,
@@ -68,6 +72,7 @@ export const ControlDock = memo(function ControlDock({
   onToggleOrbits,
   onToggleLabels,
   onToggleHabitableZone,
+  onToggleMissions,
   onJumpJ2000,
   onJumpLive,
   onJumpApside,
@@ -201,6 +206,21 @@ export const ControlDock = memo(function ControlDock({
               <CircleDot className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">{t.dock.habitableZone}</span>
               <span className="sm:hidden">{t.dock.habitableZoneShort}</span>
+            </button>
+            <button
+              type="button"
+              onClick={onToggleMissions}
+              aria-pressed={showMissions}
+              aria-label={t.dock.missionsAria}
+              data-testid="toggle-missions-btn"
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                showMissions
+                  ? 'bg-[#e2b866]/15 text-[#f3cf80] border border-[#e2b866]/60'
+                  : 'text-slate-400 border border-transparent hover:text-slate-200 hover:bg-slate-800/50'
+              }`}
+            >
+              <Rocket className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">{t.dock.missions}</span>
             </button>
           </div>
         </div>

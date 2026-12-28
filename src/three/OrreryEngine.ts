@@ -105,6 +105,7 @@ export class OrreryEngine {
   private currentSystem: StarSystemDefinition;
   private logAuMapper: (au: number) => number;
   private focusedBodyId: string | null = null;
+  private focusedMissionPlanetId: string | null = null;
   private hoveredBodyId: string | null = null;
   private epochDays = 0;
   private timeScale = 12;
@@ -112,6 +113,7 @@ export class OrreryEngine {
   private showOrbits = true;
   private showLabels = true;
   private showHabitableZone = true;
+  private showMissions = true;
   private hzMode: HabitableZoneMode = 'conservative';
   private scaleMode: DistanceScaleMode = 'compressed';
   private scaleBlend = 0;
@@ -185,7 +187,7 @@ export class OrreryEngine {
     this.renderer.domElement.setAttribute('data-testid', 'orrery-canvas');
     container.appendChild(this.renderer.domElement);
 
-    this.hardwareMaxAnisotropy = Math.min(this.renderer.capabilities.getMaxAnisotropy(), 8);
+    this.hardwareMaxAnisotropy = Math.min(this.renderer.capabilities.getMaxAnisotropy(), 16);
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#05070c');
@@ -402,6 +404,7 @@ export class OrreryEngine {
       this.epochDays = 0;
       this.timeScale = system.defaultTimeScale;
       this.focusedBodyId = null;
+      this.focusedMissionPlanetId = null;
       this.hoveredBodyId = null;
       this.cameraRig.followTrackingBody = false;
       this.cameraRig.warpProgress =
@@ -463,8 +466,9 @@ export class OrreryEngine {
       this.systemGroup.add(runtime.rootGroup);
     }
 
-    // 6. Lightweight mission timeline markers (hidden when inactive)
+    // 6. Procedural miniature spacecraft fleet (tied to mission phase solver)
     this.missionMarkers.build(this.planetRuntimes, this.trackDisposable);
+    this.missionMarkers.setVisible(this.showMissions);
     this.syncHabitableZoneGeometry();
 
     if (preserve && this.focusedBodyId) {
@@ -591,6 +595,20 @@ export class OrreryEngine {
     this.showHabitableZone = visible;
     if (this.hzMesh) {
       this.hzMesh.visible = visible;
+    }
+  }
+
+  public setShowMissions(visible: boolean) {
+    this.showMissions = visible;
+    this.missionMarkers.setVisible(visible);
+    if (!visible && this.focusedMissionPlanetId) {
+      const planetId = this.focusedMissionPlanetId;
+      this.focusedMissionPlanetId = null;
+      const runtime = this.planetRuntimes.find((p) => p.def.id === planetId);
+      if (runtime) {
+        this.cameraRig.focusPlanet(runtime);
+      }
+      this.callbacks.onSelectMission?.(planetId, null);
     }
   }
 
@@ -731,6 +749,7 @@ export class OrreryEngine {
 
   public focusBody(bodyId: string | null) {
     this.focusedBodyId = bodyId;
+    this.focusedMissionPlanetId = null;
 
     for (const p of this.planetRuntimes) {
       const isActive = p.def.id === bodyId;
@@ -747,6 +766,7 @@ export class OrreryEngine {
     if (!bodyId) {
       this.cameraRig.resetToOverview(this.currentSystem.defaultCameraPos, true);
       this.callbacks.onSelectBody(null);
+      this.callbacks.onSelectMission?.('', null);
       this.emitTelemetry(true);
       return;
     }
@@ -754,6 +774,7 @@ export class OrreryEngine {
     if (bodyId === this.currentSystem.star.id) {
       this.cameraRig.focusStar(this.currentSystem.star.visualRadius);
       this.callbacks.onSelectBody(bodyId);
+      this.callbacks.onSelectMission?.(bodyId, null);
       this.emitTelemetry(true);
       return;
     }
@@ -763,6 +784,36 @@ export class OrreryEngine {
 
     this.cameraRig.focusPlanet(runtime);
     this.callbacks.onSelectBody(bodyId);
+    this.callbacks.onSelectMission?.(bodyId, null);
+    this.emitTelemetry(true);
+  }
+
+  public focusSpacecraft(planetId: string) {
+    const tracking = this.missionMarkers.getSlotTracking(planetId);
+    const runtime = this.planetRuntimes.find((p) => p.def.id === planetId);
+    if (!tracking || !runtime) {
+      this.focusBody(planetId);
+      return;
+    }
+
+    this.focusedBodyId = planetId;
+    this.focusedMissionPlanetId = planetId;
+
+    for (const p of this.planetRuntimes) {
+      const isActive = p.def.id === planetId;
+      p.orbitWakeMaterial.uniforms.uBaseOpacity.value = isActive
+        ? 0.52
+        : p.def.habitability === 'habitable'
+          ? 0.48
+          : 0.28;
+      p.orbitWakeMaterial.uniforms.uTrailBoost.value = isActive ? 0.58 : 0.38;
+      (p.selectionRing.material as THREE.MeshBasicMaterial).opacity = 0.0;
+      p.selectionRing.visible = false;
+    }
+
+    this.cameraRig.focusSpacecraft(tracking.worldPos, tracking.baseScale);
+    this.callbacks.onSelectBody(planetId);
+    this.callbacks.onSelectMission?.(planetId, tracking.missionId);
     this.emitTelemetry(true);
   }
 
@@ -1143,12 +1194,17 @@ export class OrreryEngine {
     const trackedRuntime = this.focusedBodyId
       ? this.planetRuntimes.find((p) => p.def.id === this.focusedBodyId)
       : undefined;
+    const missionTracking =
+      this.focusedMissionPlanetId && this.showMissions
+        ? this.missionMarkers.getSlotTracking(this.focusedMissionPlanetId)
+        : null;
     this.cameraRig.update(
       delta,
       this.reduceMotion,
       trackedRuntime,
       this.systemGroup,
       this.backdrop.group,
+      missionTracking,
     );
 
     this.renderActivePath();
@@ -1184,14 +1240,32 @@ export class OrreryEngine {
     this.labelSmoothState.clear();
   }
 
-  private getRaycastHit(clientX: number, clientY: number): string | null {
+  private getRaycastHit(
+    clientX: number,
+    clientY: number,
+  ): { bodyId: string; isMissionMarker: boolean } | null {
     const rect = this.renderer.domElement.getBoundingClientRect();
     _pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
     _pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
     this.raycaster.setFromCamera(_pointer, this.cameraRig.camera);
+
+    const missionTargets = this.missionMarkers.getHitTargets();
+    if (missionTargets.length > 0) {
+      const mHits = this.raycaster.intersectObjects(missionTargets, false);
+      if (mHits.length > 0) {
+        const bodyId = mHits[0].object.userData?.bodyId as string | undefined;
+        if (bodyId) {
+          return { bodyId, isMissionMarker: true };
+        }
+      }
+    }
+
     const hits = this.raycaster.intersectObjects(this.hitTargets, false);
     if (hits.length > 0) {
-      return (hits[0].object.userData?.bodyId as string) ?? null;
+      const bodyId = hits[0].object.userData?.bodyId as string | undefined;
+      if (bodyId) {
+        return { bodyId, isMissionMarker: false };
+      }
     }
     return null;
   }
@@ -1206,7 +1280,8 @@ export class OrreryEngine {
     if (now - this.lastHoverCheck < 55) return;
     this.lastHoverCheck = now;
 
-    const hitId = this.getRaycastHit(e.clientX, e.clientY);
+    const hit = this.getRaycastHit(e.clientX, e.clientY);
+    const hitId = hit?.bodyId ?? null;
     if (hitId !== this.hoveredBodyId) {
       this.hoveredBodyId = hitId;
       this.renderer.domElement.style.cursor = hitId ? 'pointer' : 'grab';
@@ -1226,9 +1301,12 @@ export class OrreryEngine {
     const dy = e.clientY - this.pointerDownY;
     if (Math.hypot(dx, dy) > 6) return;
 
-    const hitId = this.getRaycastHit(e.clientX, e.clientY);
-    if (hitId) {
-      this.focusBody(hitId);
+    const hit = this.getRaycastHit(e.clientX, e.clientY);
+    if (!hit) return;
+    if (hit.isMissionMarker) {
+      this.focusSpacecraft(hit.bodyId);
+    } else {
+      this.focusBody(hit.bodyId);
     }
   };
 

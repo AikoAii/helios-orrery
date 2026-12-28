@@ -29,6 +29,8 @@ import {
   createLogAuVisualMapper,
   mapVisualRadiusForBlend,
   computeTransitGeometry,
+  computeTransitLightCurveSample,
+  computeTransitLightCurveProfile,
   MISSION_TIMELINES,
   resolveMissionPhase,
 } from './orbitalMath';
@@ -194,11 +196,15 @@ test('STAR_SYSTEMS separates true vs visual moon periods and tracks verification
   const expectedPeriods: Record<string, number> = {
     moon: 27.322,
     phobos: 0.319,
+    deimos: 1.263,
     io: 1.769,
     europa: 3.551,
     ganymede: 7.155,
     callisto: 16.689,
+    enceladus: 1.37,
+    rhea: 4.518,
     titan: 15.945,
+    titania: 8.706,
     triton: -5.877,
   };
 
@@ -426,5 +432,48 @@ test('mission timeline solver covers all 19 unique catalog missions with accurat
   assert.equal(unknown.isActive, false);
   assert.equal(unknown.markerVisible, false);
 });
+
+test('transit light-curve solver matches (Rp/R*)^2 depth and stays flat during occultation or miss', () => {
+  const coplanar = {
+    semiMajorAxisAU: 0.05,
+    visualRadius: 10,
+    eccentricity: 0,
+    inclinationDeg: 0,
+    longitudeOfAscendingNodeDeg: 0,
+    argumentOfPeriapsisDeg: 0,
+    meanAnomalyAtEpochDeg: 0,
+    orbitalPeriodDays: 10,
+  };
+
+  // Exact central transit (Rp = 1 R_earth, R* = 0.1 R_sun -> ~0.84% dip)
+  const expectedRatio = 6_371 / (0.1 * 695_700);
+  const expectedDepth = expectedRatio * expectedRatio;
+
+  const front = computeTransitLightCurveSample(coplanar, 0, 0.1, 0.1, 1, { x: 1, y: 0, z: 0 });
+  assert.equal(front.isTransiting, true);
+  assert.ok(Math.abs(front.depthFraction - expectedDepth) < 1e-9);
+  assert.ok(Math.abs(front.relativeFlux - (1 - expectedDepth)) < 1e-9);
+
+  // Far side occultation must stay at baseline flux = 1.0
+  const back = computeTransitLightCurveSample(coplanar, 0, 0.1, 0.1, 1, { x: -1, y: 0, z: 0 });
+  assert.equal(back.isTransiting, false);
+  assert.equal(back.relativeFlux, 1);
+
+  // Profile produces a U-shaped dip centered near x = 0 with edges at baseline flux
+  const profile = computeTransitLightCurveProfile(coplanar, 0.2, 0.1, 0.1, 1, { x: 1, y: 0, z: 0 }, 65);
+  assert.equal(profile.willTransit, true);
+  assert.equal(profile.points.length, 65);
+  assert.ok(profile.points[0].flux > 0.9999);
+  assert.ok(profile.points[64].flux > 0.9999);
+  const minFlux = Math.min(...profile.points.map((p) => p.flux));
+  assert.ok(Math.abs(minFlux - (1 - expectedDepth)) < 1e-5);
+
+  // Steeply inclined orbit misses the stellar disk completely (flat baseline)
+  const inclined = { ...coplanar, inclinationDeg: 35 };
+  const flatProfile = computeTransitLightCurveProfile(inclined, 0, 1, 1, 1, { x: 0, y: 0, z: 1 }, 48);
+  assert.equal(flatProfile.willTransit, false);
+  assert.ok(flatProfile.points.every((p) => p.flux === 1));
+});
+
 
 

@@ -22,6 +22,8 @@ export class CameraRig {
   private readonly desiredTarget = new THREE.Vector3();
   private readonly desiredCamPos = new THREE.Vector3();
   private readonly isSoftwareGl: boolean;
+  private readonly defaultMinDistance = 4.5;
+  private readonly spacecraftMinDistance = 1.65;
 
   constructor(
     domElement: HTMLElement,
@@ -37,7 +39,7 @@ export class CameraRig {
     this.controls = new OrbitControls(this.camera, domElement);
     this.controls.enableDamping = !isSoftwareGl;
     this.controls.dampingFactor = 0.06;
-    this.controls.minDistance = 4.5;
+    this.controls.minDistance = this.defaultMinDistance;
     this.controls.maxDistance = 260;
     this.controls.enablePan = true;
 
@@ -57,6 +59,7 @@ export class CameraRig {
 
   public resetToOverview(camPos: [number, number, number], animate: boolean): void {
     this.followTrackingBody = false;
+    this.controls.minDistance = this.defaultMinDistance;
     if (animate) {
       this.desiredTarget.set(0, 0, 0);
       this.desiredCamPos.set(...camPos);
@@ -70,6 +73,7 @@ export class CameraRig {
 
   public focusStar(starVisualRadius: number): void {
     this.followTrackingBody = false;
+    this.controls.minDistance = this.defaultMinDistance;
     this.desiredTarget.set(0, 0, 0);
     this.desiredCamPos.set(0, starVisualRadius * 2.2, starVisualRadius * 5.2);
     this.transitionActive = true;
@@ -77,6 +81,7 @@ export class CameraRig {
 
   public focusPlanet(runtime: PlanetRuntime): void {
     this.followTrackingBody = true;
+    this.controls.minDistance = this.defaultMinDistance;
     const r = runtime.def.visualRadius;
     const dist = runtime.def.rings ? r * 8.6 : Math.max(r * 6.0, 6.4);
     _vecA.copy(runtime.worldPos).normalize();
@@ -91,6 +96,25 @@ export class CameraRig {
 
     this.desiredTarget.copy(runtime.worldPos);
     this.desiredCamPos.copy(runtime.worldPos).add(this.desiredCamOffset);
+    this.transitionActive = true;
+  }
+
+  public focusSpacecraft(worldPos: THREE.Vector3, baseScale: number): void {
+    this.followTrackingBody = true;
+    this.controls.minDistance = this.spacecraftMinDistance;
+    const dist = Math.max(baseScale * 3.8, 2.5);
+    _vecA.copy(worldPos).normalize();
+    if (_vecA.lengthSq() < 0.001) _vecA.set(1, 0, 0);
+    _vecB.set(-_vecA.z, 0, _vecA.x).normalize();
+
+    this.desiredCamOffset
+      .copy(_vecA)
+      .multiplyScalar(-dist * 0.35)
+      .addScaledVector(_vecB, dist * 0.88);
+    this.desiredCamOffset.y = dist * 0.42;
+
+    this.desiredTarget.copy(worldPos);
+    this.desiredCamPos.copy(worldPos).add(this.desiredCamOffset);
     this.transitionActive = true;
   }
 
@@ -152,6 +176,7 @@ export class CameraRig {
     trackedRuntime: PlanetRuntime | undefined,
     systemGroup: THREE.Group,
     backdropGroup: THREE.Group,
+    trackedOverride?: { worldPos: THREE.Vector3; prevWorldPos: THREE.Vector3 } | null,
   ): void {
     // Brief smooth warp scale-in on system switch (instant under Low or reduceMotion)
     if (this.warpProgress < 1) {
@@ -165,14 +190,15 @@ export class CameraRig {
       backdropGroup.scale.setScalar(1);
     }
 
-    if (this.followTrackingBody && trackedRuntime) {
-      _vecA.subVectors(trackedRuntime.worldPos, trackedRuntime.prevWorldPos);
+    const followTarget = trackedOverride ?? trackedRuntime;
+    if (this.followTrackingBody && followTarget) {
+      _vecA.subVectors(followTarget.worldPos, followTarget.prevWorldPos);
       this.controls.target.add(_vecA);
       this.camera.position.add(_vecA);
 
       if (this.transitionActive) {
-        this.desiredTarget.copy(trackedRuntime.worldPos);
-        this.desiredCamPos.copy(trackedRuntime.worldPos).add(this.desiredCamOffset);
+        this.desiredTarget.copy(followTarget.worldPos);
+        this.desiredCamPos.copy(followTarget.worldPos).add(this.desiredCamOffset);
       }
     }
 

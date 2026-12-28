@@ -28,7 +28,7 @@ test('buildComparableCatalog includes all stars, planets, and major moons across
 
   assert.equal(stars.length, 6);
   assert.equal(planets.length, 32);
-  assert.equal(moons.length, 8);
+  assert.equal(moons.length, 12);
 
   const proximaC = catalog.find((c) => c.id === 'proxima-c');
   assert.equal(proximaC?.status, 'candidate');

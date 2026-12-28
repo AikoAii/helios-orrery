@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -21,6 +21,7 @@ import { ScienceTab } from './telemetry/ScienceTab';
 interface TelemetryCardProps {
   system: StarSystemDefinition;
   selectedBodyId: string;
+  highlightedMissionId?: string | null;
   onClose: () => void;
   onCycleBody: (dir: -1 | 1) => void;
 }
@@ -67,6 +68,7 @@ function MetricCell({
 export function TelemetryCard({
   system,
   selectedBodyId,
+  highlightedMissionId = null,
   onClose,
   onCycleBody,
 }: TelemetryCardProps) {
@@ -74,6 +76,12 @@ export function TelemetryCard({
   const telemetry = useTelemetrySnapshot();
   const [activeTab, setActiveTab] = useState<'explore' | 'science'>('explore');
   const [drawerExpanded, setDrawerExpanded] = useState(false);
+
+  useEffect(() => {
+    if (highlightedMissionId) {
+      setActiveTab('explore');
+    }
+  }, [highlightedMissionId]);
 
   const isStar = selectedBodyId === system.star.id;
   const planet: PlanetDefinition | undefined = isStar
@@ -348,7 +356,12 @@ export function TelemetryCard({
       {/* Scrollable active tab body */}
       <div className="overflow-y-auto orrery-scroll flex-1">
         {activeTab === 'explore' ? (
-          <ExploreTab system={system} planet={planet} telemetry={telemetry} />
+          <ExploreTab
+            system={system}
+            planet={planet}
+            telemetry={telemetry}
+            highlightedMissionId={highlightedMissionId}
+          />
         ) : (
           <ScienceTab system={system} planet={planet} telemetry={telemetry} />
         )}

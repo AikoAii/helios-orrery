@@ -30,6 +30,7 @@ export interface CaptureWatermark {
 
 export interface OrreryCallbacks {
   onSelectBody: (bodyId: string | null) => void;
+  onSelectMission?: (planetId: string, missionId: string | null) => void;
   onTelemetryUpdate: (snapshot: LiveTelemetrySnapshot) => void;
   onContextLost: (lost: boolean) => void;
   onLabelsReady: (labels: LabelDescriptor[]) => void;

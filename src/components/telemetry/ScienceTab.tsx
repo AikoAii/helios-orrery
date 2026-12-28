@@ -3,6 +3,7 @@ import { useI18n } from '../../i18n';
 import {
   computeHabitableZoneComparison,
   computeTransitGeometry,
+  computeTransitLightCurveProfile,
 } from '../../simulation/orbitalMath';
 import type {
   LiveTelemetrySnapshot,
@@ -27,7 +28,37 @@ export function ScienceTab({ system, planet, telemetry }: ScienceTabProps) {
     system.star.radiusSolar,
     planet.radiusEarth,
   );
+  const lightCurve = computeTransitLightCurveProfile(
+    planet.orbit,
+    telemetry.epochDays,
+    system.star.massSolar,
+    system.star.radiusSolar,
+    planet.radiusEarth,
+  );
   const precAU = planet.orbit.semiMajorAxisAU < 0.1 ? 4 : 3;
+
+  const chartW = 264;
+  const chartH = 74;
+  const padL = 8;
+  const padR = 8;
+  const padT = 12;
+  const padB = 12;
+  const plotW = chartW - padL - padR;
+  const plotH = chartH - padT - padB;
+  const fluxSpan = Math.max(lightCurve.depthFraction * 1.32, 0.0002);
+  const minFlux = 1 - fluxSpan;
+  const mapX = (x: number) => padL + ((x + 1) / 2) * plotW;
+  const mapY = (flux: number) => padT + ((1 - flux) / Math.max(1 - minFlux, 1e-9)) * plotH;
+  const curvePath = lightCurve.points
+    .map((pt) => `${mapX(pt.x).toFixed(1)},${mapY(pt.flux).toFixed(1)}`)
+    .join(' ');
+  const areaPath = `${mapX(-1).toFixed(1)},${mapY(1).toFixed(1)} ${curvePath} ${mapX(1).toFixed(1)},${mapY(1).toFixed(1)}`;
+  const markerX = mapX(lightCurve.currentX);
+  const markerY = mapY(lightCurve.currentFlux);
+  const depthText =
+    lightCurve.depthPpm >= 1000
+      ? `${formatFixed(lightCurve.depthPct, 2)}% (${formatNumber(Math.round(lightCurve.depthPpm))} ppm)`
+      : `${formatNumber(Math.round(lightCurve.depthPpm))} ppm`;
 
   const periodDays = planet.orbit.orbitalPeriodDays;
   const periodStr =
@@ -164,6 +195,102 @@ export function ScienceTab({ system, planet, telemetry }: ScienceTabProps) {
                   : t.telemetry.transit.nodeNone}
             </div>
           </div>
+        </div>
+        {/* Analytic Transit Light-Curve SVG */}
+        <div
+          className="rounded border border-slate-800 bg-[#05070c] p-2 space-y-1.5"
+          data-testid="transit-light-curve"
+        >
+          <div className="flex items-center justify-between gap-2 text-[10px]">
+            <span className="font-medium text-slate-300">
+              {t.telemetry.transit.lightCurveTitle}
+            </span>
+            <span className="font-mono tabular-nums text-slate-400">
+              {t.telemetry.transit.fluxLabel}:{' '}
+              <span className={lightCurve.currentIsTransiting ? 'text-amber-300' : 'text-slate-200'}>
+                {formatFixed(lightCurve.currentFlux, 4)}
+              </span>
+            </span>
+          </div>
+          <svg
+            viewBox={`0 0 ${chartW} ${chartH}`}
+            role="img"
+            aria-label={`${t.telemetry.transit.lightCurveTitle}: ${depthText}`}
+            className="w-full h-[74px] block overflow-visible"
+          >
+            {/* Baseline F / F0 = 1.0 */}
+            <line
+              x1={padL}
+              y1={mapY(1)}
+              x2={chartW - padR}
+              y2={mapY(1)}
+              stroke="#334155"
+              strokeWidth="1"
+              strokeDasharray="3 3"
+            />
+            {/* Bottom guide */}
+            <line
+              x1={padL}
+              y1={chartH - padB}
+              x2={chartW - padR}
+              y2={chartH - padB}
+              stroke="#1e293b"
+              strokeWidth="1"
+            />
+            {/* Shaded dip region */}
+            <polygon
+              points={areaPath}
+              fill={lightCurve.willTransit ? 'rgba(226, 184, 102, 0.14)' : 'rgba(100, 116, 139, 0.08)'}
+            />
+            {/* Relative flux curve */}
+            <polyline
+              points={curvePath}
+              fill="none"
+              stroke={lightCurve.willTransit ? '#e2b866' : '#64748b'}
+              strokeWidth="1.6"
+              strokeLinejoin="round"
+              strokeLinecap="round"
+            />
+            {/* Live epoch marker */}
+            <circle
+              cx={markerX}
+              cy={markerY}
+              r={lightCurve.currentIsTransiting ? 4.2 : 3.2}
+              fill={lightCurve.currentIsTransiting ? '#fbbf24' : '#38bdf8'}
+              stroke="#05070c"
+              strokeWidth="1.2"
+              opacity={lightCurve.inWindow ? 1 : 0.65}
+            />
+            {/* Minimal scale labels */}
+            <text
+              x={padL + 2}
+              y={padT - 3}
+              fill="#64748b"
+              fontSize="8.5"
+              fontFamily="JetBrains Mono, ui-monospace, monospace"
+            >
+              1.000
+            </text>
+            <text
+              x={chartW - padR - 2}
+              y={chartH - 2}
+              textAnchor="end"
+              fill="#64748b"
+              fontSize="8.5"
+              fontFamily="JetBrains Mono, ui-monospace, monospace"
+            >
+              ±{formatFixed(lightCurve.windowHalfHours, 1)} h
+            </text>
+          </svg>
+          <div className="flex items-center justify-between gap-2 text-[10px]">
+            <span className="text-slate-400">{t.telemetry.transit.depthLabel}</span>
+            <span className="font-mono tabular-nums text-slate-200">{depthText}</span>
+          </div>
+          {!lightCurve.willTransit && (
+            <p className="text-[10px] text-slate-400 leading-snug">
+              {t.telemetry.transit.noDipNote}
+            </p>
+          )}
         </div>
         <p className="text-[10px] text-slate-400 leading-snug">
           {t.telemetry.transit.observerNote}

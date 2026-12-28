@@ -212,11 +212,12 @@ export function buildPlanet(params: BuildPlanetParams): PlanetRuntime {
   let ringShadowMat: THREE.ShaderMaterial | undefined;
   if (def.rings) {
     const ringTex = getOrCreateRingTexture(def.id, def.rings, texRes, maxAnisotropy);
+    const ringSegs = qualityConfig.sphereSegments >= 64 ? 160 : 108;
     const ringGeo = track(
       createRadialRingGeometry(
         def.visualRadius * def.rings.innerScale,
         def.visualRadius * def.rings.outerScale,
-        108,
+        ringSegs,
       ),
     );
     ringShadowMat = track(createRingShadowMaterial(ringTex, def.visualRadius, 0.95));
@@ -280,7 +281,8 @@ export function buildPlanet(params: BuildPlanetParams): PlanetRuntime {
     mOrbitLine.visible = false;
     mGroup.add(mOrbitLine);
 
-    const mGeo = track(new THREE.SphereGeometry(mDef.radius, 18, 14));
+    const moonSegs = qualityConfig.sphereSegments >= 64 ? 28 : 18;
+    const mGeo = track(new THREE.SphereGeometry(mDef.radius, moonSegs, Math.round(moonSegs * 0.75)));
     const mMat = track(
       new THREE.MeshStandardMaterial({
         color: mDef.color,

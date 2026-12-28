@@ -683,3 +683,223 @@ export function computeTransitGeometry(
   };
 }
 
+export interface TransitLightCurveSample {
+  relativeFlux: number;
+  depthFraction: number;
+  depthPpm: number;
+  depthPct: number;
+  impactParameter: number;
+  isFrontSide: boolean;
+  isTransiting: boolean;
+}
+
+export interface TransitLightCurveProfile {
+  points: Array<{ x: number; flux: number }>;
+  depthFraction: number;
+  depthPpm: number;
+  depthPct: number;
+  minImpactParameter: number;
+  willTransit: boolean;
+  currentX: number;
+  currentFlux: number;
+  currentIsTransiting: boolean;
+  inWindow: boolean;
+  windowHalfHours: number;
+}
+
+function circleOverlapArea(r1: number, r2: number, d: number): number {
+  if (d >= r1 + r2) return 0;
+  if (d <= Math.abs(r1 - r2)) {
+    const rMin = Math.min(r1, r2);
+    return Math.PI * rMin * rMin;
+  }
+  const r1Sq = r1 * r1;
+  const r2Sq = r2 * r2;
+  const dSq = d * d;
+  const c1 = Math.max(-1, Math.min(1, (dSq + r1Sq - r2Sq) / (2 * d * r1)));
+  const c2 = Math.max(-1, Math.min(1, (dSq + r2Sq - r1Sq) / (2 * d * r2)));
+  const term = Math.max(0, (-d + r1 + r2) * (d + r1 - r2) * (d - r1 + r2) * (d + r1 + r2));
+  return r1Sq * Math.acos(c1) + r2Sq * Math.acos(c2) - 0.5 * Math.sqrt(term);
+}
+
+/**
+ * Computes instantaneous uniform-disk relative stellar flux F / F0 for an observer
+ * along `observerDir` (default: ecliptic +Z). Zero limb-darkening approximation keeps
+ * the analytic curve exact to (Rp / R*)² at full transit.
+ */
+export function computeTransitLightCurveSample(
+  elements: OrbitalElements,
+  epochDays: number,
+  starMassSolar: number,
+  starRadiusSolar: number,
+  planetRadiusEarth: number,
+  observerDir: { x: number; y: number; z: number } = { x: 0, y: 0, z: 1 },
+): TransitLightCurveSample {
+  const state = computeOrbitalPosition(elements, epochDays, starMassSolar);
+  const visualMag = Math.hypot(state.x, state.y, state.z);
+  const ux = visualMag > 1e-9 ? state.x / visualMag : 1;
+  const uy = visualMag > 1e-9 ? state.y / visualMag : 0;
+  const uz = visualMag > 1e-9 ? state.z / visualMag : 0;
+
+  const rx = ux * state.distanceAU;
+  const ry = uy * state.distanceAU;
+  const rz = uz * state.distanceAU;
+
+  const obsMag = Math.hypot(observerDir.x, observerDir.y, observerDir.z);
+  const ox = obsMag > 1e-9 ? observerDir.x / obsMag : 0;
+  const oy = obsMag > 1e-9 ? observerDir.y / obsMag : 0;
+  const oz = obsMag > 1e-9 ? observerDir.z / obsMag : 1;
+
+  const projAU = rx * ox + ry * oy + rz * oz;
+  const rSq = rx * rx + ry * ry + rz * rz;
+  const perpAU = Math.sqrt(Math.max(0, rSq - projAU * projAU));
+
+  const starRadiusAU = (Math.max(starRadiusSolar, 0.01) * SOLAR_RADIUS_KM) / AU_IN_KM;
+  const planetRadiusAU = (Math.max(planetRadiusEarth, 0.01) * EARTH_RADIUS_KM) / AU_IN_KM;
+  const ratio = planetRadiusAU / Math.max(starRadiusAU, 1e-9);
+  const depthFraction = Math.min(1, ratio * ratio);
+  const impactParameter = perpAU / Math.max(starRadiusAU + planetRadiusAU, 1e-9);
+  const isFrontSide = projAU > 0;
+
+  const overlap = isFrontSide ? circleOverlapArea(starRadiusAU, planetRadiusAU, perpAU) : 0;
+  const starArea = Math.PI * starRadiusAU * starRadiusAU;
+  const relativeFlux = Math.max(0, Math.min(1, 1 - overlap / Math.max(starArea, 1e-18)));
+
+  return {
+    relativeFlux,
+    depthFraction,
+    depthPpm: depthFraction * 1_000_000,
+    depthPct: depthFraction * 100,
+    impactParameter,
+    isFrontSide,
+    isTransiting: isFrontSide && impactParameter < 1.0,
+  };
+}
+
+/**
+ * Generates an analytic relative-flux transit light curve centered on the planet's
+ * nearest front-side inferior conjunction relative to `observerDir`.
+ */
+export function computeTransitLightCurveProfile(
+  elements: OrbitalElements,
+  epochDays: number,
+  starMassSolar: number,
+  starRadiusSolar: number,
+  planetRadiusEarth: number,
+  observerDir: { x: number; y: number; z: number } = { x: 0, y: 0, z: 1 },
+  samples = 72,
+): TransitLightCurveProfile {
+  const period = Math.max(elements.orbitalPeriodDays, 0.01);
+  const starRadiusAU = (Math.max(starRadiusSolar, 0.01) * SOLAR_RADIUS_KM) / AU_IN_KM;
+  const planetRadiusAU = (Math.max(planetRadiusEarth, 0.01) * EARTH_RADIUS_KM) / AU_IN_KM;
+  const ratio = planetRadiusAU / Math.max(starRadiusAU, 1e-9);
+  const depthFraction = Math.min(1, ratio * ratio);
+
+  // Locate nearest front-side conjunction over one orbital period centered on epochDays
+  const coarseSteps = 96;
+  let bestDt = 0;
+  let bestScore = Infinity;
+  let minB = Infinity;
+
+  const obsMag = Math.hypot(observerDir.x, observerDir.y, observerDir.z);
+  const ox = obsMag > 1e-9 ? observerDir.x / obsMag : 0;
+  const oy = obsMag > 1e-9 ? observerDir.y / obsMag : 0;
+  const oz = obsMag > 1e-9 ? observerDir.z / obsMag : 1;
+
+  for (let i = 0; i < coarseSteps; i += 1) {
+    const dt = -period * 0.5 + (i / coarseSteps) * period;
+    const sample = computeOrbitalPosition(elements, epochDays + dt, starMassSolar);
+    const vMag = Math.hypot(sample.x, sample.y, sample.z);
+    if (vMag < 1e-9) continue;
+    const proj = (sample.x * ox + sample.y * oy + sample.z * oz) / vMag;
+    if (proj <= 0) continue;
+    const perpAU = Math.sqrt(Math.max(0, 1 - proj * proj)) * sample.distanceAU;
+    if (perpAU < bestScore) {
+      bestScore = perpAU;
+      bestDt = dt;
+    }
+  }
+
+  // Refine conjunction offset locally
+  let step = period / coarseSteps;
+  for (let pass = 0; pass < 10; pass += 1) {
+    step *= 0.5;
+    for (const dir of [-1, 1]) {
+      const candidate = bestDt + dir * step;
+      const sample = computeOrbitalPosition(elements, epochDays + candidate, starMassSolar);
+      const vMag = Math.hypot(sample.x, sample.y, sample.z);
+      if (vMag < 1e-9) continue;
+      const proj = (sample.x * ox + sample.y * oy + sample.z * oz) / vMag;
+      if (proj <= 0) continue;
+      const perpAU = Math.sqrt(Math.max(0, 1 - proj * proj)) * sample.distanceAU;
+      if (perpAU < bestScore) {
+        bestScore = perpAU;
+        bestDt = candidate;
+      }
+    }
+  }
+
+  minB = bestScore / Math.max(starRadiusAU + planetRadiusAU, 1e-9);
+  const conjEpoch = epochDays + bestDt;
+  const willTransit = minB < 1.0;
+
+  // Estimate half-transit duration in days so the U-shaped dip fills ~55% of the plot width
+  const conjState = computeOrbitalPosition(elements, conjEpoch, starMassSolar);
+  const speedAuPerDay = (conjState.velocityKmS * 86_400) / AU_IN_KM;
+  const halfChordAU = willTransit
+    ? Math.sqrt(
+        Math.max(
+          0,
+          (starRadiusAU + planetRadiusAU) * (starRadiusAU + planetRadiusAU) - bestScore * bestScore,
+        ),
+      )
+    : starRadiusAU + planetRadiusAU;
+  const halfDurationDays = Math.max(
+    period * 0.002,
+    Math.min(period * 0.2, halfChordAU / Math.max(speedAuPerDay, 1e-9)),
+  );
+  const halfWindowDays = halfDurationDays * 1.9;
+
+  const points: Array<{ x: number; flux: number }> = [];
+  const count = Math.max(16, samples);
+  for (let i = 0; i < count; i += 1) {
+    const x = -1 + (i / (count - 1)) * 2;
+    const sample = computeTransitLightCurveSample(
+      elements,
+      conjEpoch + x * halfWindowDays,
+      starMassSolar,
+      starRadiusSolar,
+      planetRadiusEarth,
+      observerDir,
+    );
+    points.push({ x, flux: sample.relativeFlux });
+  }
+
+  const currentSample = computeTransitLightCurveSample(
+    elements,
+    epochDays,
+    starMassSolar,
+    starRadiusSolar,
+    planetRadiusEarth,
+    observerDir,
+  );
+  const relDt = -bestDt;
+  const rawCurrentX = relDt / Math.max(halfWindowDays, 1e-9);
+  const inWindow = Math.abs(rawCurrentX) <= 1.0;
+
+  return {
+    points,
+    depthFraction,
+    depthPpm: depthFraction * 1_000_000,
+    depthPct: depthFraction * 100,
+    minImpactParameter: minB,
+    willTransit,
+    currentX: Math.max(-1, Math.min(1, rawCurrentX)),
+    currentFlux: currentSample.relativeFlux,
+    currentIsTransiting: currentSample.isTransiting,
+    inWindow,
+    windowHalfHours: halfWindowDays * 24,
+  };
+}
+
+

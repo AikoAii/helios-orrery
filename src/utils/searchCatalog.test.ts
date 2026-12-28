@@ -5,12 +5,12 @@ import { en } from '../i18n/dictionaries/en';
 import { id } from '../i18n/dictionaries/id';
 import { buildSearchCatalog, filterSearchCatalog } from './searchCatalog';
 
-test('buildSearchCatalog includes all 6 systems, 6 stars, 32 planets, 8 moons, and 19 missions', () => {
+test('buildSearchCatalog includes all 6 systems, 6 stars, 32 planets, 12 moons, and 19 missions', () => {
   const items = buildSearchCatalog(STAR_SYSTEMS, en);
   assert.equal(items.filter((i) => i.kind === 'system').length, 6);
   assert.equal(items.filter((i) => i.kind === 'star').length, 6);
   assert.equal(items.filter((i) => i.kind === 'planet').length, 32);
-  assert.equal(items.filter((i) => i.kind === 'moon').length, 8);
+  assert.equal(items.filter((i) => i.kind === 'moon').length, 12);
   assert.equal(items.filter((i) => i.kind === 'mission').length, 19);
 });
 

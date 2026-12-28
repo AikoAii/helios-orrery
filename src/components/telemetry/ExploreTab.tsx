@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Compass, Rocket, Scale, Sparkles } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import {
@@ -21,11 +21,24 @@ interface ExploreTabProps {
   system: StarSystemDefinition;
   planet: PlanetDefinition;
   telemetry: LiveTelemetrySnapshot;
+  highlightedMissionId?: string | null;
 }
 
-export function ExploreTab({ system, planet, telemetry }: ExploreTabProps) {
+export function ExploreTab({
+  system,
+  planet,
+  telemetry,
+  highlightedMissionId = null,
+}: ExploreTabProps) {
   const { t, formatNumber, formatFixed } = useI18n();
   const [earthWeightKg, setEarthWeightKg] = useState(65);
+  const highlightedRef = useRef<HTMLLIElement | null>(null);
+
+  useEffect(() => {
+    if (highlightedMissionId && highlightedRef.current) {
+      highlightedRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }, [highlightedMissionId, planet.id]);
 
   const planetText = t.catalog.planets[planet.id];
   const relG = computeRelativeGravity(planet.gravityMS2);
@@ -238,10 +251,17 @@ export function ExploreTab({ system, planet, telemetry }: ExploreTabProps) {
                     : phaseState.phase === 'completed'
                       ? 'border-slate-700/80 bg-slate-800/70 text-slate-300'
                       : 'border-amber-700/60 bg-amber-950/40 text-amber-300';
+                  const isHighlighted = highlightedMissionId === mission.id;
                   return (
                     <li
                       key={mission.id}
-                      className="rounded border border-slate-800/80 bg-slate-900/40 px-2.5 py-1.5 text-[11px]"
+                      ref={isHighlighted ? highlightedRef : null}
+                      data-highlighted={isHighlighted ? 'true' : undefined}
+                      className={`rounded border px-2.5 py-1.5 text-[11px] transition-colors ${
+                        isHighlighted
+                          ? 'border-[#e2b866]/80 bg-[#e2b866]/10'
+                          : 'border-slate-800/80 bg-slate-900/40'
+                      }`}
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-medium text-slate-100">{mission.name}</span>
