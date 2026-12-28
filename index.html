@@ -6,7 +6,7 @@
     <title>Helios Orrery — 3D Solar System &amp; Exoplanet Orrery</title>
     <meta
       name="description"
-      content="Interactive 3D Solar System and exoplanet orrery exploring Sol, TRAPPIST-1, Kepler-186, and Proxima Centauri with Keplerian mechanics and bilingual EN/ID UI."
+      content="Interactive 3D Solar System and exoplanet orrery exploring Sol, TRAPPIST-1, Kepler-186, Proxima Centauri, LHS 1140, and HD 110067 with Keplerian mechanics and bilingual EN/ID UI."
     />
     <meta name="robots" content="index, follow" />
     <meta name="author" content="AikoAii" />
@@ -24,7 +24,7 @@
     <meta property="og:title" content="Helios Orrery — 3D Solar System &amp; Exoplanet Orrery" />
     <meta
       property="og:description"
-      content="Interactive 3D Solar System and exoplanet orrery exploring Sol, TRAPPIST-1, Kepler-186, and Proxima Centauri with Keplerian mechanics and bilingual EN/ID UI."
+      content="Interactive 3D Solar System and exoplanet orrery exploring Sol, TRAPPIST-1, Kepler-186, Proxima Centauri, LHS 1140, and HD 110067 with Keplerian mechanics and bilingual EN/ID UI."
     />
     <meta property="og:url" content="https://helios-orrery.vercel.app/" />
     <meta property="og:image" content="https://helios-orrery.vercel.app/og-image.png" />
@@ -43,7 +43,7 @@
     <meta name="twitter:title" content="Helios Orrery — 3D Solar System &amp; Exoplanet Orrery" />
     <meta
       name="twitter:description"
-      content="Interactive 3D Solar System and exoplanet orrery exploring Sol, TRAPPIST-1, Kepler-186, and Proxima Centauri with Keplerian mechanics and bilingual EN/ID UI."
+      content="Interactive 3D Solar System and exoplanet orrery exploring Sol, TRAPPIST-1, Kepler-186, Proxima Centauri, LHS 1140, and HD 110067 with Keplerian mechanics and bilingual EN/ID UI."
     />
     <meta name="twitter:image" content="https://helios-orrery.vercel.app/og-image.png" />
     <meta
@@ -57,8 +57,9 @@
         "@context": "https://schema.org",
         "@type": "WebApplication",
         "name": "Helios Orrery",
+        "softwareVersion": "2.0.0",
         "url": "https://helios-orrery.vercel.app/",
-        "description": "Interactive 3D Solar System and exoplanet orrery exploring Sol, TRAPPIST-1, Kepler-186, and Proxima Centauri with Keplerian mechanics, Kopparapu habitable zones, and bilingual EN/ID support.",
+        "description": "Interactive 3D Solar System and exoplanet orrery exploring Sol, TRAPPIST-1, Kepler-186, Proxima Centauri, LHS 1140, and HD 110067 with Keplerian mechanics, Kopparapu habitable zones, and bilingual EN/ID support.",
         "applicationCategory": "EducationalApplication",
         "operatingSystem": "Any (WebGL browser)",
         "inLanguage": ["en", "id"],
@@ -76,13 +77,14 @@
         "codeRepository": "https://github.com/AikoAii/helios-orrery",
         "image": "https://helios-orrery.vercel.app/og-image.png",
         "featureList": [
-          "Interactive 3D visualization of Sol, TRAPPIST-1, Kepler-186, and Proxima Centauri",
-          "Keplerian orbital solver with vis-viva velocity telemetry",
+          "Interactive 3D visualization of Sol, TRAPPIST-1, Kepler-186, Proxima Centauri, LHS 1140, and HD 110067",
+          "Keplerian orbital solver with vis-viva velocity telemetry, Log-AU scale toggle, and camera presets",
+          "Analytic transit geometry and mission timeline solver across 19 space missions",
           "Kopparapu et al. (2013/2014) Conservative and Optimistic habitable zone bands",
-          "Compare Mode, True Scale Overlay, Guided Tour, and Mini-Challenge",
+          "Category-filtered Command Palette, Compare Mode, True Scale Overlay, 4 Guided Tours, and 11 Mini-Challenges",
           "Bilingual English and Indonesian interface",
-          "Procedural WebGL textures and opt-in Web Audio API soundscape",
-          "Shareable URL deep-links and watermarked PNG capture"
+          "Procedural WebGL textures, optional GPU diagnostics overlay, and opt-in Web Audio API soundscape",
+          "Shareable URL deep-links, JSON/CSV ephemeris export, and watermarked PNG capture"
         ]
       }
     </script>
@@ -100,7 +102,7 @@
       <div style="background:#05070c;color:#e2e8f0;font-family:system-ui,sans-serif;padding:2rem;text-align:center;min-height:100vh;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:0.75rem;">
         <h1 style="margin:0;font-size:1.5rem;color:#f3cf80;">Helios Orrery</h1>
         <p style="margin:0;max-width:34rem;line-height:1.5;color:#cbd5e1;">
-          Helios Orrery requires JavaScript and a WebGL-capable browser to render interactive 3D orbits for Sol, TRAPPIST-1, Kepler-186, and Proxima Centauri.
+          Helios Orrery requires JavaScript and a WebGL-capable browser to render interactive 3D orbits for Sol, TRAPPIST-1, Kepler-186, Proxima Centauri, LHS 1140, and HD 110067.
         </p>
         <a href="https://github.com/AikoAii/helios-orrery" style="color:#e2b866;">View source on GitHub</a>
       </div>

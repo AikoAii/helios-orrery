@@ -67,11 +67,11 @@ URL produksi bawaan yang digunakan untuk tag `canonical`, OpenGraph, `sitemap.xm
 ## Daftar Periksa Pasca-Deploy
 
 - [ ] Pastikan kanvas 3D **Sol** tampil normal tanpa error konsol dan aset statis (`/favicon.svg`, `/site.webmanifest`, `/robots.txt`, `/sitemap.xml`, `/llms.txt`, `/og-image.png`) mengembalikan HTTP `200`.
-- [ ] Uji *deep-link*:
+- [ ] Uji *deep-link* (termasuk kompatibilitas `scale` & `cam`):
   ```text
-  ?sys=trappist-1&body=trappist-1e&lang=en&hz=optimistic
+  ?sys=hd-110067&body=hd-110067b&lang=en&hz=conservative&scale=log-au&cam=side
   ```
 - [ ] Periksa tampilan pada viewport **`1280×720`** (desktop) dan **`390×844`** (mobile).
-- [ ] Ubah preset kualitas (misalnya dari `Otomatis (Sedang)` ke `Rendah` atau `Tinggi`) dan pastikan perubahan berlaku tanpa mereset fokus/epoch.
-- [ ] Uji fitur **Share / Capture PNG** untuk memastikan hasil gambar solid lengkap dengan watermark.
+- [ ] Ubah preset kualitas (misalnya dari `Otomatis (Sedang)` ke `Rendah` atau `Tinggi`) dan aktifkan toggle **Diagnostik GPU** sementara untuk memastikan FPS, *draw call*, tier, dan cache tekstur terbaca tanpa mengganggu kontrol utama.
+- [ ] Uji filter kategori pada **Command Palette** (`Berbatu`, `Raksasa / Sub-N`, `HZ`, `Kandidat`, `Misi`) serta ekspor efemeris **JSON / CSV** dan **Capture PNG**.
 - [ ] Pastikan audio default dalam kondisi **`muted`**, aktif setelah interaksi pengguna, dan otomatis *suspend* saat tab disembunyikan.

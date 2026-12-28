@@ -85,6 +85,15 @@ export interface TranslationDictionary {
       sonificationHint: string;
       autoplayNote: string;
     };
+    diagnostics: {
+      title: string;
+      toggleLabel: string;
+      toggleDesc: string;
+      fps: string;
+      drawCalls: string;
+      gpuTier: string;
+      textureCache: string;
+    };
     closeAria: string;
   };
   search: {

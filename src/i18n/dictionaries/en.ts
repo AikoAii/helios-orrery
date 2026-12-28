@@ -46,6 +46,15 @@ export const en: TranslationDictionary = {
       sonificationHint: 'Soft pitch feedback on time-scale scrub and perihelion/aphelion crossings.',
       autoplayNote: 'Always starts muted on page load for browser autoplay safety.',
     },
+    diagnostics: {
+      title: 'GPU Diagnostics',
+      toggleLabel: 'GPU diagnostics',
+      toggleDesc: 'Show live FPS, draw calls, tier, and texture cache count.',
+      fps: 'FPS',
+      drawCalls: 'Draw calls',
+      gpuTier: 'GPU tier',
+      textureCache: 'Texture cache',
+    },
     closeAria: 'Close settings',
   },
   search: {

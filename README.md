@@ -1,6 +1,6 @@
 # Helios Orrery
 
-Atlas orbit 3D interaktif berbasis browser yang memvisualisasikan **4 sistem bintang**, **23 planet**, **8 bulan termodelkan**, dan **17 misi luar angkasa unik** menggunakan **Three.js**, **React 19**, dan **TypeScript**.
+Atlas orbit 3D interaktif berbasis browser (**v2.0.0**) yang memvisualisasikan **6 sistem bintang**, **32 planet** (30 terkonfirmasi, 2 kandidat diperdebatkan), **8 bulan termodelkan**, dan **19 misi luar angkasa unik** menggunakan **Three.js**, **React 19**, dan **TypeScript**.
 
 Seluruh tekstur planet, bintang, lampu kota sisi malam Bumi, pita Bima Sakti, serta audio sintetis dihasilkan secara prosedural di sisi klien (**tanpa aset media eksternal**). Tipografi antarmuka memuat Google Fonts (`Outfit`, `Plus Jakarta Sans`, `JetBrains Mono`) dengan *fallback* font sistem saat offline atau diblokir jaringan.
 
@@ -10,12 +10,12 @@ Seluruh tekstur planet, bintang, lampu kota sisi malam Bumi, pita Bima Sakti, se
 
 | Area | Cakupan Utama |
 | --- | --- |
-| **Visualisasi 3D & VFX** | Orbit Keplerian 3D, *starfield* bertwinkling, pita Bima Sakti prosedural, debu ekliptika, korona & atmosfer Fresnel, lampu kota Bumi, *orbital wake trail*, dan *selective bloom* (tier `High`). |
-| **Model Fisika & Data** | Solusi persamaan Kepler (Newton-Raphson), kecepatan *vis-viva*, pita Zona Layak Huni (HZ) **Kopparapu et al. (2013/2014)** mode *Konservatif* & *Optimistis*, serta 11 sumber referensi resmi terverifikasi (`2026-12-20`). |
-| **UI/UX & Navigasi** | Dwibahasa **ID / EN**, *Command Palette* pencarian cepat, panel telemetri ringkas (`TelemetryCard`), label anti-tabrakan (*leader lines*), tampilan responsif `1280×720` hingga `390×844`, preset waktu (`J2000`, `Live Sync`, *Equinox/Solstice*, lompat *Perihelion/Aphelion*), *URL deep-link*, dan tangkapan PNG ber-watermark. |
-| **Fitur Edukasi Interaktif** | Menu **`Edukasi` / `Learn`**: *Compare Mode*, *True Scale Overlay*, *Guided Tour*, dan *Mini-Challenge* (termasuk toggle mode HZ). |
-| **Kualitas GPU & Performa** | Deteksi GPU otomatis (`auto \| low \| medium \| high`), cache tekstur berbasis resolusi (`bodyId:resolution:variant`), pengurangan *draw call* objek tak aktif, *code splitting* Rolldown, serta isolasi render `telemetryStore` (~130 ms). |
-| **Audio Prosedural** | Sintesis **Web Audio API** murni (*ambient drone* sesuai kelas spektral bintang, efek antarmuka, sonifikasi *apside* & skala waktu). Default **`muted`** di setiap sesi dan otomatis *suspend* saat tab disembunyikan. |
+| **Visualisasi 3D & VFX** | Orbit Keplerian 3D, *starfield* bertwinkling, pita Bima Sakti prosedural, debu ekliptika, korona & atmosfer Fresnel, lampu kota Bumi, *orbital wake trail*, mode jarak `Compressed` / `Log-AU`, preset kamera `Ecliptic` / `Polar` / `Side`, penanda misi aktif, serta *selective bloom* (tier `High`). |
+| **Model Fisika & Data** | Solusi persamaan Kepler (Newton-Raphson), kecepatan *vis-viva*, geometri transit & okultasi analitik, linimasa 19 misi, pita Zona Layak Huni (HZ) **Kopparapu et al. (2013/2014)** mode *Konservatif* & *Optimistis*, serta **17 referensi ilmiah terverifikasi** (`2026-12-20`). |
+| **UI/UX & Navigasi** | Dwibahasa **ID / EN**, *Command Palette* dengan filter kategori & status (`Semua`, `Berbatu`, `Raksasa / Sub-N`, `HZ`, `Kandidat`, `Misi`), panel telemetri ringkas (`TelemetryCard`), label anti-tabrakan (*leader lines*), responsif `1280×720` hingga `390×844`, preset waktu (`J2000`, `Live Sync`, *Equinox/Solstice*, lompat *Perihelion/Aphelion*), *URL deep-link* (termasuk `scale` & `cam`), ekspor efemeris JSON/CSV, dan tangkapan PNG ber-watermark. |
+| **Fitur Edukasi Interaktif** | Menu **`Edukasi` / `Learn`**: *Compare Mode*, *True Scale Overlay*, **4 Tur Terpandu** dwibahasa, dan **11 Mini-Challenge** tervalidasi data aktual (termasuk toggle mode HZ). |
+| **Kualitas GPU & Performa** | Deteksi GPU otomatis (`auto \| low \| medium \| high`), cache tekstur berbasis resolusi (`bodyId:resolution:variant`), *overlay* diagnostik GPU opsional (default mati: FPS, *draw call*, tier GPU, ukuran cache tekstur), *code splitting* Rolldown, serta isolasi render `telemetryStore` (~130 ms). |
+| **Audio Prosedural** | Sintesis **Web Audio API** murni (*ambient drone* sesuai kelas spektral bintang dengan modulasi halus rasio kecepatan *vis-viva*, efek antarmuka, sonifikasi *apside* & skala waktu). Default **`muted`** di setiap sesi dan otomatis *suspend* saat tab disembunyikan. |
 
 ---
 
@@ -51,7 +51,7 @@ Server pengembangan berjalan di `http://localhost:3000`.
 | `npm run preview` | `vite preview` | Pratinjau lokal hasil build `dist/` |
 | `npm run clean` | `rmSync('dist', ...)` | Menghapus direktori hasil build `dist/` |
 | `npm run lint` | `tsc --noEmit` | Pengecekan tipe TypeScript tanpa output file |
-| `npm test` | `tsx --test ...` | Menjalankan **50/50** unit test di 8 file pengujian |
+| `npm test` | `tsx --test ...` | Menjalankan **64/64** unit test di 9 file pengujian |
 
 ---
 
@@ -66,14 +66,15 @@ helios-orrery/
 ├── vite.config.ts        # Konfigurasi Vite, alias @, & Rolldown code splitting
 └── src/
     ├── audio/            # AudioEngine Web Audio API prosedural & profil spektral
-    ├── components/       # UI React (Header, ControlDock, TelemetryCard, modal edukasi)
-    ├── data/             # Katalog 4 sistem bintang & 11 sumber referensi resmi
+    ├── components/       # UI React (Header, ControlDock, DiagnosticsOverlay, TelemetryCard, modal edukasi)
+    ├── data/             # Katalog 6 sistem bintang, tur, tantangan, & 17 sumber referensi resmi
+    ├── hooks/            # Focus trap dialog, shortcut keyboard, overlay edukasi, & sinkronisasi URL
     ├── i18n/             # Provider & kamus dwibahasa ID / EN tanpa library eksternal
-    ├── simulation/       # Persamaan Kepler, vis-viva, HZ Kopparapu, & preset waktu
+    ├── simulation/       # Persamaan Kepler, vis-viva, HZ Kopparapu, transit, & linimasa misi
     ├── state/            # telemetryStore ringan di luar render tree App utama
-    ├── three/            # OrreryEngine, shader GLSL, tekstur prosedural, & preset GPU
+    ├── three/            # OrreryEngine, modul engine/, shader GLSL, tekstur prosedural, & preset GPU
     ├── types/            # Tipe TypeScript bersama
-    └── utils/            # Layout label, pencarian katalog, URL state, & logika edukasi
+    └── utils/            # Layout label, pencarian katalog, URL state, ekspor efemeris, & logika edukasi
 ```
 
 ---
@@ -91,15 +92,15 @@ helios-orrery/
 
 ## Dokumentasi Lanjutan
 
-- [Arsitektur & Performa](docs/architecture.md) — aliran data, isolasi render, modul inti, dan metrik build.
-- [Model Ilmiah & Sumber Data](docs/science.md) — persamaan orbit, pita HZ Kopparapu 2013/2014, daftar sumber terverifikasi, dan keterbatasan visual.
+- [Arsitektur & Performa](docs/architecture.md) — aliran data, isolasi render, modul inti, dan metrik build v2.0.0.
+- [Model Ilmiah & Sumber Data](docs/science.md) — persamaan orbit, pita HZ Kopparapu 2013/2014, daftar 17 sumber terverifikasi, dan keterbatasan visual.
 - [Panduan Deployment Vercel](docs/deployment.md) — pengaturan build statis, `vercel.json`, domain kustom, dan daftar periksa pasca-deploy.
 
 ---
 
 ## Catatan Ilmiah
 
-Helios Orrery menggunakan jarak visual, radius benda, dan laju rotasi/orbit bulan yang dikompresi agar seluruh sistem bintang terbaca nyaman di satu kanvas 3D. Nilai fisika utama (sumbu semi-mayor, eksentrisitas, kecepatan *vis-viva*, dan batas HZ) dihitung dari parameter terverifikasi — termasuk penandaan eksplisit untuk kandidat yang masih diperdebatkan (`Proxima c`) serta batas domain suhu model Kopparapu (`TRAPPIST-1` di-*clamp* pada `2.600 K`).
+Helios Orrery menggunakan jarak visual, radius benda, dan laju rotasi/orbit bulan yang dikompresi agar seluruh sistem bintang terbaca nyaman di satu kanvas 3D. Nilai fisika utama (sumbu semi-mayor, eksentrisitas, kecepatan *vis-viva*, dan batas HZ) dihitung dari parameter terverifikasi — termasuk penandaan eksplisit untuk kandidat yang masih diperdebatkan (`Proxima c`, `LHS 1140 d`), batas atas massa 3σ (`HD 110067 c/e/g`), serta batas domain suhu model Kopparapu (`TRAPPIST-1` di-*clamp* pada `2.600 K`).
 
 ---
 

@@ -35,6 +35,7 @@ import {
 import {
   disposeAllCachedTextures,
   disposeTexturesNotMatchingResolution,
+  getTextureCacheSize,
 } from './textures';
 import { buildHostStar, buildPlanet } from './engine/BodyFactory';
 import { CameraRig } from './engine/CameraRig';
@@ -58,6 +59,14 @@ import {
 } from './engine/types';
 
 export type { CaptureWatermark, LabelDescriptor, OrreryCallbacks };
+
+export interface GpuDiagnosticsSnapshot {
+  fps: number;
+  drawCalls: number;
+  triangles: number;
+  tier: QualityTier;
+  textureCacheSize: number;
+}
 
 // Module-scope reusable scratch math objects (zero GC in render loop)
 const _vec3A = new THREE.Vector3();
@@ -127,6 +136,12 @@ export class OrreryEngine {
   private lastTimeMs = 0;
   private elapsedSec = 0;
   private lastTelemetryEmitMs = 0;
+  private diagFrameCount = 0;
+  private diagAccumSec = 0;
+  private diagFps = 0;
+  private lastDrawCalls = 0;
+  private lastTriangles = 0;
+  private diagnosticsEnabled = false;
 
   // Resource tracking for clean disposal on system switch (cached textures are managed by textures.ts)
   private disposableResources: DisposableResource[] = [];
@@ -256,7 +271,41 @@ export class OrreryEngine {
   }
 
   private renderActivePath() {
+    if (this.diagnosticsEnabled && this.postPipeline.hasBloom) {
+      const prevAutoReset = this.renderer.info.autoReset;
+      this.renderer.info.autoReset = false;
+      this.renderer.info.reset();
+      this.postPipeline.render(this.renderer, this.scene, this.cameraRig.camera);
+      this.lastDrawCalls = this.renderer.info.render.calls;
+      this.lastTriangles = this.renderer.info.render.triangles;
+      this.renderer.info.autoReset = prevAutoReset;
+      return;
+    }
     this.postPipeline.render(this.renderer, this.scene, this.cameraRig.camera);
+    if (this.diagnosticsEnabled) {
+      this.lastDrawCalls = this.renderer.info.render.calls;
+      this.lastTriangles = this.renderer.info.render.triangles;
+    }
+  }
+
+  public setDiagnosticsEnabled(enabled: boolean): void {
+    this.diagnosticsEnabled = enabled;
+    if (enabled) {
+      this.diagFrameCount = 0;
+      this.diagAccumSec = 0;
+      this.lastDrawCalls = this.renderer.info.render.calls;
+      this.lastTriangles = this.renderer.info.render.triangles;
+    }
+  }
+
+  public getDiagnostics(): GpuDiagnosticsSnapshot {
+    return {
+      fps: this.diagFps,
+      drawCalls: this.lastDrawCalls,
+      triangles: this.lastTriangles,
+      tier: this.qualityTier,
+      textureCacheSize: getTextureCacheSize(),
+    };
   }
 
   public getQualityTier(): QualityTier {
@@ -1103,6 +1152,15 @@ export class OrreryEngine {
     );
 
     this.renderActivePath();
+    if (this.diagnosticsEnabled) {
+      this.diagFrameCount += 1;
+      this.diagAccumSec += rawDelta > 0 ? Math.min(rawDelta, 1) : 0;
+      if (this.diagAccumSec >= 0.5) {
+        this.diagFps = Math.round(this.diagFrameCount / this.diagAccumSec);
+        this.diagFrameCount = 0;
+        this.diagAccumSec = 0;
+      }
+    }
     this.updateLabels();
     this.emitTelemetry(false);
 

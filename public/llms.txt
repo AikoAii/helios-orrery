@@ -1,31 +1,33 @@
 # Helios Orrery
 
-> Interactive 3D Solar System and exoplanet orrery built by AikoAii using Three.js, React 19, and TypeScript. Runs 100% client-side with procedural WebGL geometry/textures and procedural Web Audio API synthesis, with bilingual English and Indonesian (EN/ID) support.
+> Interactive 3D Solar System and exoplanet orrery (v2.0.0) built by AikoAii using Three.js, React 19, and TypeScript. Runs 100% client-side with procedural WebGL geometry/textures and procedural Web Audio API synthesis, with bilingual English and Indonesian (EN/ID) support.
 
-Helios Orrery visualizes orbital mechanics across four cataloged star systems using Kepler's equation solved via Newton-Raphson, vis-viva orbital speeds, and Kopparapu et al. (2013/2014) habitable zone boundaries (Conservative and Optimistic modes).
+Helios Orrery visualizes orbital mechanics across six cataloged star systems using Kepler's equation solved via Newton-Raphson, vis-viva orbital speeds, analytic transit geometry, and Kopparapu et al. (2013/2014) habitable zone boundaries (Conservative and Optimistic modes).
 
 ## Star Systems Modeled
 
-Total catalog: **4 star systems**, **23 planets**, **8 modeled moons**, and **17 unique space missions**.
+Total catalog: **6 star systems**, **32 planets** (30 confirmed, 2 disputed candidates), **8 modeled moons**, **19 unique space missions**, and **17 verified scientific references** (`verifiedDate: 2026-12-20`).
 
 - **Sol (Solar System)** — G2V star, 0 ly — 8 planets, 8 modeled moons (Moon, Phobos, Io, Europa, Ganymede, Callisto, Titan, Triton).
-- **TRAPPIST-1** — M8V ultra-cool dwarf, 40.66 ly — 7 planets (b–h), 0 modeled moons. Host temperature (2,566 K) is clamped to the Kopparapu model's lower bound (2,600 K).
-- **Kepler-186** — M1V red dwarf, 582 ly — 5 planets (b–f), 0 modeled moons.
-- **Proxima Centauri** — M5.5Ve red dwarf, 4.25 ly — 3 planets (d, b, and disputed/unconfirmed candidate c), 0 modeled moons.
+- **TRAPPIST-1** — M8V ultra-cool dwarf, 40.66 ly — 7 planets (b–h). Host temperature (2,566 K) is clamped to the Kopparapu model's lower bound (2,600 K).
+- **Kepler-186** — M1V red dwarf, 582 ly — 5 planets (b–f).
+- **Proxima Centauri** — M5.5Ve red dwarf, 4.25 ly — 3 planets (d, b, and disputed/unconfirmed candidate c).
+- **LHS 1140** — M4.5V red dwarf, 48.8 ly — 3 planets (c, temperate water-world b inside conservative HZ, and disputed/unconfirmed candidate d).
+- **HD 110067** — K0V star, 105.1 ly — 6 transiting sub-Neptunes (b–g) in a pristine 3:2, 3:2, 3:2, 4:3, 4:3 orbital resonance chain (c, e, g list 3σ upper mass limits).
 
 ## Scientific Model & Limitations
 
 - Orbits use an idealized two-body **Keplerian model** without N-body perturbations, precession, or nutation, rather than live ephemeris queries from JPL Horizons.
-- Visual distances, planetary radii, and moon orbital speeds are compressed for readability across a single 3D viewport; true-scale diameter and distance comparisons are available via the built-in True Scale and Compare modes.
+- Visual distances, planetary radii, and moon orbital speeds are compressed for readability across a single 3D viewport; Log-AU spacing, true-scale diameter/distance comparisons, and analytic transit geometry views are built in.
 - Equinox/solstice jump presets are approximate relative to the Keplerian model.
 
 ## Key Capabilities
 
-- Real-time 3D orbits, starfield, procedural Milky Way band, ecliptic dust, Fresnel atmosphere, Earth night lights, and selective bloom on discrete desktop GPUs (`auto | low | medium | high` presets).
-- Time controls: adjustable playback speed, `J2000`, `Live Sync`, approximate Equinox/Solstice jumps, and analytic Perihelion/Aphelion jumps.
-- Educational tools: Compare Mode, True Scale Overlay, Guided Tour, Mini-Challenge, and Kopparapu HZ mode toggle (`conservative` / `optimistic`).
-- Shareable URL state (`?sys=&body=&lang=&epoch=&hz=&orbits=&labels=`) and watermarked PNG capture.
-- Opt-in procedural Web Audio API soundscape (muted by default on every load; auto-suspends when the tab is hidden).
+- Real-time 3D orbits, starfield, procedural Milky Way band, ecliptic dust, Fresnel atmosphere, Earth night lights, selective bloom on discrete desktop GPUs (`auto | low | medium | high`), and optional GPU diagnostics overlay (default off).
+- Time, scale & camera controls: adjustable playback speed, `J2000`, `Live Sync`, approximate Equinox/Solstice jumps, analytic Perihelion/Aphelion jumps, `Compressed` / `Log-AU` scale modes, and `Ecliptic` / `Polar` / `Side` camera presets.
+- Discovery & educational tools: category-filtered Command Palette (`All`, `Rocky`, `Giant / Sub-N`, `HZ`, `Candidate`, `Mission`), Compare Mode, True Scale Overlay, 4 Guided Tours, 11 Mini-Challenges, and Kopparapu HZ mode toggle (`conservative` / `optimistic`).
+- Shareable URL state (`?sys=&body=&lang=&epoch=&hz=&orbits=&labels=&scale=&cam=`), JSON/CSV ephemeris export, and watermarked PNG capture.
+- Opt-in procedural Web Audio API soundscape (muted by default on every load; velocity-ratio spectral drone modulation; auto-suspends when the tab is hidden).
 
 ## Links & Sources
 
@@ -44,3 +46,9 @@ Total catalog: **4 star systems**, **23 planets**, **8 modeled moons**, and **17
   - Anglada-Escudé et al. (2016), Nature: https://doi.org/10.1038/nature19106
   - Damasso et al. (2020), Science Advances: https://doi.org/10.1126/sciadv.aax7467
   - Faria et al. (2022), A&A: https://doi.org/10.1051/0004-6361/202142337
+  - Dittmann et al. (2017), Nature: https://doi.org/10.1038/nature22055
+  - Ment et al. (2019), AJ: https://doi.org/10.3847/1538-3881/aaf1b1
+  - Lillo-Box et al. (2020), A&A: https://doi.org/10.1051/0004-6361/202038922
+  - Cadieux et al. (2024), ApJL (Mass/Radius): https://doi.org/10.3847/2041-8213/ad1691
+  - Cadieux et al. (2024), ApJL (JWST): https://doi.org/10.3847/2041-8213/ad5204
+  - Luque et al. (2023), Nature: https://doi.org/10.1038/s41586-023-06692-3

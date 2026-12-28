@@ -46,6 +46,15 @@ export const id: TranslationDictionary = {
       sonificationHint: 'Umpan balik nada halus saat geser skala waktu & lintasan perihelion/aphelion.',
       autoplayNote: 'Selalu mulai dalam keadaan bisu saat halaman dimuat (aman autoplay).',
     },
+    diagnostics: {
+      title: 'Diagnostik GPU',
+      toggleLabel: 'Diagnostik GPU',
+      toggleDesc: 'Tampilkan FPS, draw call, tier, dan entri cache tekstur.',
+      fps: 'FPS',
+      drawCalls: 'Draw call',
+      gpuTier: 'Tier GPU',
+      textureCache: 'Cache tekstur',
+    },
     closeAria: 'Tutup pengaturan',
   },
   search: {

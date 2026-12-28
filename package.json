@@ -2,7 +2,7 @@
   "name": "helios-orrery",
   "description": "Interactive 3D Solar System and exoplanet orrery featuring Keplerian mechanics, Kopparapu habitable zones, procedural WebGL visuals, and bilingual EN/ID UI.",
   "private": true,
-  "version": "1.0.0",
+  "version": "2.0.0",
   "license": "MIT",
   "homepage": "https://helios-orrery.vercel.app",
   "repository": {

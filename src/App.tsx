@@ -9,6 +9,7 @@ import {
 } from './audio/audioConfig';
 import { CommandPalette } from './components/CommandPalette';
 import { ControlDock } from './components/ControlDock';
+import { DiagnosticsOverlay } from './components/DiagnosticsOverlay';
 import { EpochReadout } from './components/EpochReadout';
 import { LabelOverlay } from './components/LabelOverlay';
 import { SettingsPopover } from './components/SettingsPopover';
@@ -198,6 +199,7 @@ export default function App() {
   const [audioMuted, setAudioMuted] = useState(true);
   const [audioPrefs, setAudioPrefs] = useState<AudioPreferences>(readInitialAudioPreferences);
   const [hintDismissed, setHintDismissed] = useState<boolean>(readInitialHintDismissed);
+  const [showDiagnostics, setShowDiagnostics] = useState(false);
 
   const activeSystem = getStarSystemById(systemId);
 
@@ -753,6 +755,16 @@ export default function App() {
   const handleMarkTrueScale = useCallback(() => setOpenedTrueScale(true), []);
   const handleMarkCrossCompare = useCallback(() => setOpenedCompareCrossSystem(true), []);
 
+  const handleToggleDiagnostics = useCallback(() => {
+    setShowDiagnostics((prev) => {
+      const next = !prev;
+      engineRef.current?.setDiagnosticsEnabled(next);
+      return next;
+    });
+  }, []);
+
+  const getDiagnostics = useCallback(() => engineRef.current?.getDiagnostics() ?? null, []);
+
   const handleCycleBody = useCallback((dir: -1 | 1) => {
     const { activeSystem: sys, selectedBodyId: currentId } = stateRef.current;
     const order = [sys.star.id, ...sys.planets.map((p) => p.id)];
@@ -908,6 +920,8 @@ export default function App() {
             onChangeQualityPreference={handleChangeQualityPreference}
             audioPrefs={audioPrefs}
             onChangeAudioPrefs={handleChangeAudioPrefs}
+            showDiagnostics={showDiagnostics}
+            onToggleDiagnostics={handleToggleDiagnostics}
           />
         </div>
 
@@ -945,6 +959,9 @@ export default function App() {
           />
         </div>
       )}
+
+      {/* Optional isolated GPU diagnostics overlay (default off) */}
+      <DiagnosticsOverlay enabled={showDiagnostics} getDiagnostics={getDiagnostics} />
 
       {/* Collapsible Bottom Control Dock (memoized & isolated from telemetryStore ticks) */}
       <ControlDock
