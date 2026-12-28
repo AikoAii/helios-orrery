@@ -1,21 +1,38 @@
 import { useEffect, useRef, useState } from 'react';
-import { Camera, Check, Link2, Share2, X } from 'lucide-react';
+import { Camera, Check, Download, FileJson, FileSpreadsheet, Link2, Share2, X } from 'lucide-react';
 import { useI18n } from '../i18n';
 
 interface ShareMenuProps {
   onCopyLink: () => Promise<boolean>;
   onCapturePng: (includeWatermark: boolean) => Promise<boolean>;
+  onExportJson: () => boolean;
+  onExportCsv: () => boolean;
 }
 
-type FeedbackState = { kind: 'link-ok' | 'link-err' | 'png-ok' | 'png-err' } | null;
+type FeedbackState = {
+  kind:
+    | 'link-ok'
+    | 'link-err'
+    | 'png-ok'
+    | 'png-err'
+    | 'json-ok'
+    | 'csv-ok'
+    | 'export-err';
+} | null;
 
-export function ShareMenu({ onCopyLink, onCapturePng }: ShareMenuProps) {
+export function ShareMenu({
+  onCopyLink,
+  onCapturePng,
+  onExportJson,
+  onExportCsv,
+}: ShareMenuProps) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [includeWatermark, setIncludeWatermark] = useState(true);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<FeedbackState>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -28,6 +45,7 @@ export function ShareMenu({ onCopyLink, onCapturePng }: ShareMenuProps) {
       if (e.key === 'Escape') {
         e.stopPropagation();
         setOpen(false);
+        triggerRef.current?.focus();
       }
     };
     window.addEventListener('pointerdown', onPointerDown);
@@ -60,6 +78,18 @@ export function ShareMenu({ onCopyLink, onCapturePng }: ShareMenuProps) {
     setBusy(false);
   };
 
+  const handleExportJson = () => {
+    if (busy) return;
+    const ok = onExportJson();
+    setFeedback({ kind: ok ? 'json-ok' : 'export-err' });
+  };
+
+  const handleExportCsv = () => {
+    if (busy) return;
+    const ok = onExportCsv();
+    setFeedback({ kind: ok ? 'csv-ok' : 'export-err' });
+  };
+
   const feedbackText = feedback
     ? feedback.kind === 'link-ok'
       ? t.share.linkCopied
@@ -67,19 +97,26 @@ export function ShareMenu({ onCopyLink, onCapturePng }: ShareMenuProps) {
         ? t.share.linkError
         : feedback.kind === 'png-ok'
           ? t.share.captureSuccess
-          : t.share.captureError
+          : feedback.kind === 'png-err'
+            ? t.share.captureError
+            : feedback.kind === 'json-ok'
+              ? t.share.exportJsonSuccess
+              : feedback.kind === 'csv-ok'
+                ? t.share.exportCsvSuccess
+                : t.share.exportError
     : null;
 
   return (
     <div ref={containerRef} className="relative pointer-events-auto">
       <button
+        ref={triggerRef}
         type="button"
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-label={t.share.buttonLabel}
         title={t.share.buttonLabel}
-        className={`inline-flex items-center justify-center rounded border px-2 py-1 text-xs transition-colors cursor-pointer orrery-panel ${
+        className={`inline-flex items-center justify-center min-w-[36px] min-h-[36px] sm:min-w-0 sm:min-h-0 rounded border px-2 py-1 text-xs transition-colors cursor-pointer orrery-panel ${
           open
             ? 'border-[#e2b866]/70 text-[#f3cf80]'
             : 'border-slate-700/80 text-slate-300 hover:text-slate-100 hover:border-slate-500'
@@ -101,7 +138,10 @@ export function ShareMenu({ onCopyLink, onCapturePng }: ShareMenuProps) {
             </span>
             <button
               type="button"
-              onClick={() => setOpen(false)}
+              onClick={() => {
+                setOpen(false);
+                triggerRef.current?.focus();
+              }}
               aria-label={t.share.closeAria}
               className="p-1 rounded text-slate-400 hover:text-slate-100 hover:bg-slate-800/80 transition-colors cursor-pointer"
             >
@@ -144,6 +184,35 @@ export function ShareMenu({ onCopyLink, onCapturePng }: ShareMenuProps) {
                 <Camera className="w-3.5 h-3.5" />
                 <span>{t.share.capturePng}</span>
               </button>
+            </div>
+
+            <div className="pt-2 border-t border-slate-800/80 space-y-1.5">
+              <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
+                <Download className="w-3 h-3 text-slate-400" />
+                <span>{t.share.exportTitle}</span>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleExportJson}
+                  disabled={busy}
+                  data-testid="export-json-btn"
+                  className="inline-flex items-center justify-center gap-1.5 rounded border border-slate-700 bg-slate-900/70 hover:bg-slate-800 px-2.5 py-1.5 text-xs font-medium text-slate-100 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <FileJson className="w-3.5 h-3.5 text-sky-400" />
+                  <span>{t.share.exportJson}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExportCsv}
+                  disabled={busy}
+                  data-testid="export-csv-btn"
+                  className="inline-flex items-center justify-center gap-1.5 rounded border border-slate-700 bg-slate-900/70 hover:bg-slate-800 px-2.5 py-1.5 text-xs font-medium text-slate-100 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>{t.share.exportCsv}</span>
+                </button>
+              </div>
             </div>
 
             {feedbackText && (

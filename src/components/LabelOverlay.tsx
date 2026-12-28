@@ -78,7 +78,7 @@ export const LabelOverlay = memo(function LabelOverlay({
             type="button"
             onClick={() => onFocusBody(item.parentId ?? item.id)}
             style={{ opacity: 0, pointerEvents: 'none', willChange: 'transform, opacity' }}
-            className={`absolute top-0 left-0 px-1.5 py-0.5 leading-tight rounded whitespace-nowrap cursor-pointer transition-colors ${
+            className={`absolute top-0 left-0 px-1.5 py-0.5 leading-tight rounded whitespace-nowrap cursor-pointer transition-colors before:content-[''] before:absolute before:-inset-y-3 before:-inset-x-2 sm:before:inset-0 ${
               isFocused
                 ? 'text-[11px] font-semibold tracking-wide text-[#f3cf80] orrery-panel border border-[#e2b866]/70'
                 : item.isStar

@@ -26,6 +26,7 @@ import {
   computeLiveEpochDays,
   computeNextApsideEpochDays,
   computeNextEquinoxSolsticeEpochDays,
+  computeVisVivaSpeedKmS,
   formatEpochDate,
   J2000_EPOCH_DAYS,
   type EquinoxSolsticeEvent,
@@ -33,7 +34,13 @@ import {
 import { telemetryStore } from './state/telemetryStore';
 import { OrreryEngine, type LabelDescriptor } from './three/OrreryEngine';
 import type { QualityPreference, QualityTier } from './three/qualityPresets';
-import type { HabitableZoneMode } from './types/orrery';
+import type { CameraPreset, DistanceScaleMode, HabitableZoneMode } from './types/orrery';
+import {
+  buildEphemerisSnapshot,
+  serializeEphemerisCsv,
+  serializeEphemerisJson,
+  triggerTextDownload,
+} from './utils/ephemerisExport';
 import type { Rect } from './utils/labelLayout';
 import type { SearchCatalogItem } from './utils/searchCatalog';
 import { parseUrlState } from './utils/urlState';
@@ -61,6 +68,14 @@ const HINT_DISMISSED_KEY = 'helios-orrery:hint-dismissed';
 const CHALLENGES_KEY = 'helios-orrery:challenges-v1';
 const QUALITY_PREF_KEY = 'helios-orrery:quality-v1';
 const PLANET_IDS = new Set(STAR_SYSTEMS.flatMap((s) => s.planets.map((p) => p.id)));
+const MEAN_SPEED_BY_BODY_ID = new Map<string, number>(
+  STAR_SYSTEMS.flatMap((s) =>
+    s.planets.map((p) => [
+      p.id,
+      computeVisVivaSpeedKmS(p.orbit.semiMajorAxisAU, p.orbit.semiMajorAxisAU, s.star.massSolar),
+    ]),
+  ),
+);
 
 function readInitialAudioPreferences(): AudioPreferences {
   try {
@@ -166,6 +181,8 @@ export default function App() {
   const [showLabels, setShowLabels] = useState(INITIAL_URL_STATE.showLabels);
   const [showHabitableZone, setShowHabitableZone] = useState(true);
   const [hzMode, setHzMode] = useState<HabitableZoneMode>(INITIAL_URL_STATE.hzMode);
+  const [scaleMode, setScaleMode] = useState<DistanceScaleMode>(INITIAL_URL_STATE.scaleMode);
+  const [cameraPreset, setCameraPreset] = useState<CameraPreset>(INITIAL_URL_STATE.cameraPreset);
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [contextLost, setContextLost] = useState(false);
   const [completedChallenges, setCompletedChallenges] = useState<ChallengeId[]>(
@@ -231,6 +248,8 @@ export default function App() {
     challengesOpen,
     locale,
     hzMode,
+    scaleMode,
+    cameraPreset,
     showOrbits,
     showLabels,
     reduceMotion,
@@ -247,6 +266,8 @@ export default function App() {
     challengesOpen,
     locale,
     hzMode,
+    scaleMode,
+    cameraPreset,
     showOrbits,
     showLabels,
     reduceMotion,
@@ -296,6 +317,8 @@ export default function App() {
 
     engine.setReduceMotion(readInitialReduceMotion());
     engine.setHabitableZoneMode(INITIAL_URL_STATE.hzMode);
+    engine.setScaleMode(INITIAL_URL_STATE.scaleMode);
+    engine.setCameraPreset(INITIAL_URL_STATE.cameraPreset);
     engine.setShowOrbits(INITIAL_URL_STATE.showOrbits);
     engine.setShowLabels(INITIAL_URL_STATE.showLabels);
     if (INITIAL_URL_STATE.epochDays !== undefined) {
@@ -316,7 +339,12 @@ export default function App() {
   // Mount lazy AudioEngine once (stays strictly muted until user clicks unmute)
   useEffect(() => {
     const audio = new AudioEngine(readInitialAudioPreferences(), INITIAL_SYSTEM.star.spectralClass);
-    audio.connectTelemetryStore(telemetryStore, (bodyId) => PLANET_IDS.has(bodyId));
+    audio.setTimeScale(INITIAL_SYSTEM.defaultTimeScale);
+    audio.connectTelemetryStore(
+      telemetryStore,
+      (bodyId) => PLANET_IDS.has(bodyId),
+      (bodyId) => MEAN_SPEED_BY_BODY_ID.get(bodyId) ?? 0,
+    );
     audioRef.current = audio;
     return () => {
       audio.dispose();
@@ -366,11 +394,13 @@ export default function App() {
       setIsReversed(false);
       setTimeScale(nextSystem.defaultTimeScale);
       setIsPlaying(true);
+      setCameraPreset('ecliptic');
       engineRef.current?.setPlaying(true);
       engineRef.current?.loadSystem(nextSystem, true);
       audioRef.current?.setSpectralClass(nextSystem.star.spectralClass);
+      audioRef.current?.setTimeScale(nextSystem.defaultTimeScale);
       audioRef.current?.playSystemChime();
-      replaceUrlDiscrete({ systemId: nextSystem.id, bodyId: null });
+      replaceUrlDiscrete({ systemId: nextSystem.id, bodyId: null, cameraPreset: 'ecliptic' });
     },
     [dismissHint, replaceUrlDiscrete],
   );
@@ -407,6 +437,7 @@ export default function App() {
         engine.setPlaying(true);
         engine.loadSystem(nextSystem, true);
         audioRef.current?.setSpectralClass(nextSystem.star.spectralClass);
+        audioRef.current?.setTimeScale(nextSystem.defaultTimeScale);
         audioRef.current?.playSystemChime();
       } else {
         audioRef.current?.playFocusWhoosh(stateRef.current.reduceMotion);
@@ -436,6 +467,7 @@ export default function App() {
       setTimeScale((curr) => {
         const updated = Math.abs(curr) * (next ? -1 : 1);
         engineRef.current?.setTimeScale(updated);
+        audioRef.current?.setTimeScale(updated);
         return updated;
       });
       return next;
@@ -446,6 +478,7 @@ export default function App() {
     setTimeScale(nextRate);
     setIsReversed(nextRate < 0);
     engineRef.current?.setTimeScale(nextRate);
+    audioRef.current?.setTimeScale(nextRate);
     audioRef.current?.playTimeScaleTick(nextRate);
   }, []);
 
@@ -528,6 +561,34 @@ export default function App() {
     [formatLocaleDate, t.catalog.planets, t.catalog.stars, t.catalog.systems],
   );
 
+  const handleExportJson = useCallback((): boolean => {
+    const engine = engineRef.current;
+    if (!engine) return false;
+    const s = stateRef.current;
+    const epochDays = engine.getEpochDays();
+    const snapshot = buildEphemerisSnapshot(s.activeSystem, epochDays, s.scaleMode, s.hzMode);
+    const filename = `helios-orrery-${s.activeSystem.id}-${formatEpochDate(epochDays)}.json`;
+    return triggerTextDownload(
+      serializeEphemerisJson(snapshot),
+      'application/json;charset=utf-8',
+      filename,
+    );
+  }, []);
+
+  const handleExportCsv = useCallback((): boolean => {
+    const engine = engineRef.current;
+    if (!engine) return false;
+    const s = stateRef.current;
+    const epochDays = engine.getEpochDays();
+    const snapshot = buildEphemerisSnapshot(s.activeSystem, epochDays, s.scaleMode, s.hzMode);
+    const filename = `helios-orrery-${s.activeSystem.id}-${formatEpochDate(epochDays)}.csv`;
+    return triggerTextDownload(
+      serializeEphemerisCsv(snapshot),
+      'text/csv;charset=utf-8',
+      filename,
+    );
+  }, []);
+
   const handleToggleOrbits = useCallback(() => {
     audioRef.current?.playBrassClick();
     setShowOrbits((prev) => {
@@ -599,6 +660,26 @@ export default function App() {
     [replaceUrlDiscrete],
   );
 
+  const handleChangeScaleMode = useCallback(
+    (nextMode: DistanceScaleMode) => {
+      audioRef.current?.playBrassClick();
+      setScaleMode(nextMode);
+      engineRef.current?.setScaleMode(nextMode);
+      replaceUrlDiscrete({ scaleMode: nextMode });
+    },
+    [replaceUrlDiscrete],
+  );
+
+  const handleSelectCameraPreset = useCallback(
+    (nextPreset: CameraPreset) => {
+      audioRef.current?.playFocusWhoosh(stateRef.current.reduceMotion);
+      setCameraPreset(nextPreset);
+      engineRef.current?.setCameraPreset(nextPreset);
+      replaceUrlDiscrete({ cameraPreset: nextPreset });
+    },
+    [replaceUrlDiscrete],
+  );
+
   const handleNavigateTourStep = useCallback(
     (step: TourStep) => {
       const engine = engineRef.current;
@@ -616,6 +697,7 @@ export default function App() {
         engine.setPlaying(true);
         engine.loadSystem(nextSystem, true);
         audioRef.current?.setSpectralClass(nextSystem.star.spectralClass);
+        audioRef.current?.setTimeScale(nextSystem.defaultTimeScale);
       }
       engine.focusBody(step.bodyId);
       replaceUrlDiscrete({
@@ -761,7 +843,7 @@ export default function App() {
             }}
             aria-label={t.search.dialogAria}
             title={`${t.search.buttonLabel} (/ · Ctrl+K)`}
-            className="pointer-events-auto inline-flex items-center gap-1.5 rounded border border-slate-700/80 orrery-panel px-2.5 py-1 text-xs text-slate-300 hover:text-slate-100 hover:border-slate-500 transition-colors cursor-pointer"
+            className="pointer-events-auto inline-flex items-center justify-center gap-1.5 min-w-[36px] min-h-[36px] sm:min-w-0 sm:min-h-0 rounded border border-slate-700/80 orrery-panel px-2.5 py-1 text-xs text-slate-300 hover:text-slate-100 hover:border-slate-500 transition-colors cursor-pointer"
           >
             <Search className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">{t.search.buttonLabel}</span>
@@ -784,6 +866,8 @@ export default function App() {
           <ShareMenu
             onCopyLink={handleCopyShareLink}
             onCapturePng={handleCapturePng}
+            onExportJson={handleExportJson}
+            onExportCsv={handleExportCsv}
           />
 
           <button
@@ -793,7 +877,7 @@ export default function App() {
             aria-label={audioMuted ? t.settings.audio.unmuteAria : t.settings.audio.muteAria}
             title={audioMuted ? t.settings.audio.unmuteTitle : t.settings.audio.muteTitle}
             data-testid="audio-mute-btn"
-            className={`pointer-events-auto inline-flex items-center justify-center rounded border px-2 py-1 text-xs transition-colors cursor-pointer orrery-panel ${
+            className={`pointer-events-auto inline-flex items-center justify-center min-w-[36px] min-h-[36px] sm:min-w-0 sm:min-h-0 rounded border px-2 py-1 text-xs transition-colors cursor-pointer orrery-panel ${
               !audioMuted
                 ? 'border-[#e2b866]/70 text-[#f3cf80]'
                 : 'border-slate-700/80 text-slate-400 hover:text-slate-100 hover:border-slate-500'
@@ -879,6 +963,10 @@ export default function App() {
         onJumpLive={handleJumpLive}
         onJumpApside={handleJumpApside}
         onJumpEquinoxSolstice={handleJumpEquinoxSolstice}
+        scaleMode={scaleMode}
+        cameraPreset={cameraPreset}
+        onChangeScaleMode={handleChangeScaleMode}
+        onSelectCameraPreset={handleSelectCameraPreset}
       />
 
       {/* Quick-jump Search Command Palette */}

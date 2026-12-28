@@ -83,3 +83,32 @@ test('smoothLabelPosition applies deadzone hysteresis, smoothing, and snap jump'
   const snapped = smoothLabelPosition(prev, 320, 100, 0.25, 0.7, 96);
   assert.equal(snapped.x, 320);
 });
+
+test('layoutLabels separates 8 ecliptic side-view planets cleanly inside 390x844 viewport', () => {
+  const inputs = ['me', 've', 'ea', 'ma', 'ju', 'sa', 'ur', 'ne'].map((id, i) => ({
+    id,
+    anchorX: 110 + i * 22,
+    anchorY: 400 + (i % 2 === 0 ? 0 : 1),
+    width: 56,
+    height: 18,
+    priority: i === 2 ? 70 : 50,
+  }));
+
+  const placed = layoutLabels(inputs, {
+    viewportWidth: 390,
+    viewportHeight: 844,
+    compact: true,
+    obstacles: [
+      { left: 0, top: 0, right: 240, bottom: 70 },
+      { left: 0, top: 690, right: 390, bottom: 844 },
+    ],
+  });
+
+  assert.equal(placed.length, 8);
+  for (const p of placed) {
+    assert.ok(p.x - p.width * 0.5 >= 0 && p.x + p.width * 0.5 <= 390);
+    assert.ok(p.y - p.height * 0.5 >= 0 && p.y + p.height * 0.5 <= 844);
+  }
+  assert.ok(placed.some((p) => p.showLeader));
+});
+

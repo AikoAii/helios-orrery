@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   clampVolume,
   computeTimeScaleSonificationFreq,
+  computeVelocityDroneModulation,
   createApsideCrossingState,
   DEFAULT_AUDIO_PREFERENCES,
   detectApsideCrossing,
@@ -171,6 +172,7 @@ test('AudioEngine acts as a safe no-op in Node without window.AudioContext and s
   assert.doesNotThrow(() => {
     engine.setMuted(false);
     engine.setSpectralClass('M8V');
+    engine.setTimeScale(120);
     engine.setPreferences({
       masterVolume: 0.7,
       ambientEnabled: true,
@@ -186,4 +188,39 @@ test('AudioEngine acts as a safe no-op in Node without window.AudioContext and s
     engine.playApsidePing('perihelion');
     engine.dispose();
   });
+});
+
+test('computeVelocityDroneModulation increases cutoff and detune smoothly with v/v_mean and time scale', () => {
+  const slow = computeVelocityDroneModulation(20, 30, 0, 360);
+  const mean = computeVelocityDroneModulation(30, 30, 0, 360);
+  const fast = computeVelocityDroneModulation(45, 30, 0, 360);
+  const warped = computeVelocityDroneModulation(45, 30, 200, 360);
+
+  assert.ok(slow.velocityRatio < mean.velocityRatio && mean.velocityRatio < fast.velocityRatio);
+  assert.ok(slow.cutoffHz < mean.cutoffHz && mean.cutoffHz < fast.cutoffHz);
+  assert.ok(slow.detuneCents < mean.detuneCents && mean.detuneCents < fast.detuneCents);
+  assert.ok(warped.cutoffHz > fast.cutoffHz);
+  assert.ok(warped.detuneCents > fast.detuneCents);
+});
+
+test('computeVelocityDroneModulation clamps extreme, zero, negative, NaN, and Infinity values safely', () => {
+  const extremeInputs: Array<[number, number, number, number]> = [
+    [Number.NaN, 30, 12, 360],
+    [30, Number.NaN, 12, 360],
+    [Number.POSITIVE_INFINITY, 10, 500, 360],
+    [-10, 30, -50, 360],
+    [0, 0, Number.NaN, Number.NaN],
+    [1000, 1, 99999, 5000],
+    [0.001, 1000, 0, 10],
+  ];
+
+  for (const [v, vMean, rate, baseCutoff] of extremeInputs) {
+    const mod = computeVelocityDroneModulation(v, vMean, rate, baseCutoff);
+    assert.ok(Number.isFinite(mod.velocityRatio), 'velocityRatio must be finite');
+    assert.ok(Number.isFinite(mod.cutoffHz), 'cutoffHz must be finite');
+    assert.ok(Number.isFinite(mod.detuneCents), 'detuneCents must be finite');
+    assert.ok(mod.velocityRatio >= 0.5 && mod.velocityRatio <= 2.0);
+    assert.ok(mod.cutoffHz >= 90 && mod.cutoffHz <= 1200);
+    assert.ok(mod.detuneCents >= -14 && mod.detuneCents <= 14);
+  }
 });

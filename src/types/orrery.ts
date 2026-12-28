@@ -14,6 +14,27 @@ export type HabitabilityStatus = 'habitable' | 'inner-edge' | 'outer-edge' | 'to
 
 export type HabitableZoneMode = 'conservative' | 'optimistic';
 
+export type DistanceScaleMode = 'compressed' | 'log-au';
+
+export type CameraPreset = 'ecliptic' | 'polar' | 'side';
+
+export type MissionPhase =
+  | 'pre-launch'
+  | 'launch'
+  | 'cruise'
+  | 'flyby'
+  | 'orbit'
+  | 'surface'
+  | 'extended'
+  | 'completed';
+
+export type TransitEventKind =
+  | 'none'
+  | 'transit'
+  | 'occultation'
+  | 'ascending-node'
+  | 'descending-node';
+
 export type VerificationStatus = 'confirmed' | 'candidate' | 'estimated';
 
 export type DetectionMethod =
@@ -252,4 +273,16 @@ export interface LiveTelemetrySnapshot {
   perihelionAU: number;
   aphelionAU: number;
   lightTimeMinutes: number;
+}
+
+export interface TransitGeometryResult {
+  kind: TransitEventKind;
+  /** Projected perpendicular separation normalized by (R_star + R_planet) */
+  impactParameter: number;
+  /** True when planet lies on the observer side of the star plane */
+  isFrontSide: boolean;
+  /** Smallest angular distance to either orbital node in degrees [0..90] */
+  nodeOffsetDeg: number;
+  /** Nearest orbital node when within threshold */
+  nearNode: 'ascending' | 'descending' | null;
 }

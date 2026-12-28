@@ -1,6 +1,7 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { ChevronLeft, ChevronRight, Compass, X } from 'lucide-react';
 import { GUIDED_TOURS, type GuidedTourDefinition, type TourStep } from '../../data/tours';
+import { useDialogFocusTrap } from '../../hooks/useDialogFocusTrap';
 import { useI18n } from '../../i18n';
 import { useTelemetrySnapshot } from '../../state/telemetryStore';
 
@@ -47,18 +48,14 @@ export function GuidedTour({
     ? GUIDED_TOURS.find((tr) => tr.id === activeTourId) ?? null
     : null;
   const activeStep = activeTour?.steps[stepIndex] ?? null;
+  const dialogRef = useRef<HTMLDivElement | null>(null);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown, true);
-    return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [open, onClose]);
+  useDialogFocusTrap({
+    open,
+    onClose,
+    containerRef: dialogRef,
+    trapFocus: false,
+  });
 
   useEffect(() => {
     if (open && activeStep) {
@@ -70,6 +67,7 @@ export function GuidedTour({
 
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-label={t.edu.tour.title}
       data-testid="guided-tour-panel"

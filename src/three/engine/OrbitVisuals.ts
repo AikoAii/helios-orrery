@@ -97,6 +97,29 @@ export function createHabitableZoneGeometry(
   return geo;
 }
 
+/** Updates an existing habitable zone annulus geometry's radii in-place with zero allocations. */
+export function updateHabitableZoneGeometry(
+  geo: THREE.BufferGeometry,
+  innerRadius: number,
+  outerRadius: number,
+): void {
+  const posAttr = geo.getAttribute('position') as THREE.BufferAttribute | undefined;
+  if (!posAttr) return;
+  const vertexCount = posAttr.count;
+  const segments = Math.max(1, Math.floor(vertexCount / 2) - 1);
+  for (let i = 0; i <= segments; i += 1) {
+    const angle = (i / segments) * TWO_PI;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    const innerIdx = i * 2;
+    const outerIdx = innerIdx + 1;
+    posAttr.setXYZ(innerIdx, cos * innerRadius, 0, sin * innerRadius);
+    posAttr.setXYZ(outerIdx, cos * outerRadius, 0, sin * outerRadius);
+  }
+  posAttr.needsUpdate = true;
+  geo.computeBoundingSphere();
+}
+
 /** Populates the astrometric compass dial, brass bezel ring, and cardinal crosshairs. */
 export function buildOrreryFrame(
   frameGroup: THREE.Group,

@@ -34,6 +34,7 @@ export function LearnMenu({
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -46,6 +47,7 @@ export function LearnMenu({
       if (e.key === 'Escape') {
         e.stopPropagation();
         setOpen(false);
+        triggerRef.current?.focus();
       }
     };
     window.addEventListener('pointerdown', onPointerDown);
@@ -64,6 +66,7 @@ export function LearnMenu({
   return (
     <div ref={containerRef} className="relative pointer-events-auto">
       <button
+        ref={triggerRef}
         type="button"
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
@@ -71,7 +74,7 @@ export function LearnMenu({
         aria-label={t.edu.menuButton}
         title={t.edu.menuButton}
         data-testid="learn-menu-trigger"
-        className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-1 text-xs transition-colors cursor-pointer orrery-panel ${
+        className={`inline-flex items-center justify-center gap-1.5 min-w-[36px] min-h-[36px] sm:min-w-0 sm:min-h-0 rounded border px-2.5 py-1 text-xs transition-colors cursor-pointer orrery-panel ${
           open
             ? 'border-[#e2b866]/70 text-[#f3cf80]'
             : 'border-slate-700/80 text-slate-300 hover:text-slate-100 hover:border-slate-500'
@@ -94,7 +97,10 @@ export function LearnMenu({
             </span>
             <button
               type="button"
-              onClick={() => setOpen(false)}
+              onClick={() => {
+                setOpen(false);
+                triggerRef.current?.focus();
+              }}
               aria-label={t.edu.closeAria}
               className="p-1 rounded text-slate-400 hover:text-slate-100 hover:bg-slate-800/80 transition-colors cursor-pointer"
             >

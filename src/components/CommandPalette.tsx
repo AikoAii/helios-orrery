@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CornerDownLeft, Search, X } from 'lucide-react';
+import { useDialogFocusTrap } from '../hooks/useDialogFocusTrap';
 import { useI18n } from '../i18n';
 import type { StarSystemDefinition } from '../types/orrery';
 import {
@@ -24,17 +25,24 @@ export function CommandPalette({
   const { t } = useI18n();
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   const catalog = useMemo(() => buildSearchCatalog(systems, t), [systems, t]);
   const results = useMemo(() => filterSearchCatalog(catalog, query, 14), [catalog, query]);
 
+  useDialogFocusTrap({
+    open,
+    onClose,
+    containerRef: dialogRef,
+    initialFocusRef: inputRef,
+    trapFocus: true,
+  });
+
   useEffect(() => {
     if (open) {
       setQuery('');
       setActiveIndex(0);
-      const id = requestAnimationFrame(() => inputRef.current?.focus());
-      return () => cancelAnimationFrame(id);
     }
   }, [open]);
 
@@ -72,6 +80,7 @@ export function CommandPalette({
       }}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label={t.search.dialogAria}

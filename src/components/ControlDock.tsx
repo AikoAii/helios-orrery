@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { useI18n } from '../i18n';
 import type { EquinoxSolsticeEvent } from '../simulation/orbitalMath';
-import type { StarSystemDefinition } from '../types/orrery';
+import type { CameraPreset, DistanceScaleMode, StarSystemDefinition } from '../types/orrery';
 
 interface ControlDockProps {
   systems: StarSystemDefinition[];
@@ -40,6 +40,10 @@ interface ControlDockProps {
   onJumpLive: () => void;
   onJumpApside: (target: 'perihelion' | 'aphelion') => void;
   onJumpEquinoxSolstice: (event: EquinoxSolsticeEvent) => void;
+  scaleMode: DistanceScaleMode;
+  cameraPreset: CameraPreset;
+  onChangeScaleMode: (mode: DistanceScaleMode) => void;
+  onSelectCameraPreset: (preset: CameraPreset) => void;
   dockContainerRef?: RefObject<HTMLDivElement | null>;
 }
 
@@ -68,6 +72,10 @@ export const ControlDock = memo(function ControlDock({
   onJumpLive,
   onJumpApside,
   onJumpEquinoxSolstice,
+  scaleMode,
+  cameraPreset,
+  onChangeScaleMode,
+  onSelectCameraPreset,
   dockContainerRef,
 }: ControlDockProps) {
   const { t, formatFixed, formatTimeScale } = useI18n();
@@ -101,7 +109,7 @@ export const ControlDock = memo(function ControlDock({
         onClick={onToggleCollapse}
         aria-expanded={!collapsed}
         aria-label={collapsed ? t.dock.showControlsAria : t.dock.hideControlsAria}
-        className="pointer-events-auto inline-flex items-center gap-1.5 rounded-t-md border border-b-0 border-slate-700/80 orrery-panel px-3 py-1 text-[11px] font-medium text-slate-300 hover:text-slate-100 hover:bg-[#0f1626] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+        className="pointer-events-auto inline-flex items-center gap-1.5 min-h-[40px] sm:min-h-0 rounded-t-md border border-b-0 border-slate-700/80 orrery-panel px-3.5 py-2 sm:px-3 sm:py-1 text-[11px] font-medium text-slate-300 hover:text-slate-100 hover:bg-[#0f1626] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
       >
         {collapsed ? (
           <>
@@ -414,6 +422,67 @@ export const ControlDock = memo(function ControlDock({
               ))}
             </>
           )}
+
+          <span aria-hidden="true" className="text-slate-700 shrink-0">|</span>
+          <span className="text-slate-400 shrink-0">{t.dock.scale.label}:</span>
+          <div role="group" aria-label={t.dock.scale.label} className="inline-flex items-center gap-0.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => onChangeScaleMode('compressed')}
+              aria-pressed={scaleMode === 'compressed'}
+              title={t.dock.scale.compressedTitle}
+              data-testid="scale-compressed-btn"
+              className={`px-2 py-0.5 rounded border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                scaleMode === 'compressed'
+                  ? 'border-[#e2b866]/70 bg-[#e2b866]/15 text-[#f0ca7d] font-medium'
+                  : 'border-slate-700/80 text-slate-400 hover:text-slate-100 hover:bg-slate-800/70'
+              }`}
+            >
+              {t.dock.scale.compressed}
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeScaleMode('log-au')}
+              aria-pressed={scaleMode === 'log-au'}
+              title={t.dock.scale.logAuTitle}
+              data-testid="scale-log-au-btn"
+              className={`px-2 py-0.5 rounded border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                scaleMode === 'log-au'
+                  ? 'border-sky-500/70 bg-sky-950/50 text-sky-300 font-medium'
+                  : 'border-slate-700/80 text-slate-400 hover:text-slate-100 hover:bg-slate-800/70'
+              }`}
+            >
+              {t.dock.scale.logAu}
+            </button>
+          </div>
+
+          <span aria-hidden="true" className="text-slate-700 shrink-0">|</span>
+          <span className="text-slate-400 shrink-0">{t.dock.camera.label}:</span>
+          <div role="group" aria-label={t.dock.camera.label} className="inline-flex items-center gap-0.5 shrink-0">
+            {(
+              [
+                ['ecliptic', t.dock.camera.ecliptic, t.dock.camera.eclipticAria],
+                ['polar', t.dock.camera.polar, t.dock.camera.polarAria],
+                ['side', t.dock.camera.side, t.dock.camera.sideAria],
+              ] as const
+            ).map(([preset, label, aria]) => (
+              <button
+                key={preset}
+                type="button"
+                onClick={() => onSelectCameraPreset(preset)}
+                aria-pressed={cameraPreset === preset}
+                aria-label={aria}
+                data-testid={`camera-preset-${preset}`}
+                className={`px-2 py-0.5 rounded border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  cameraPreset === preset
+                    ? 'border-slate-500 bg-slate-700/80 text-slate-100 font-medium'
+                    : 'border-slate-800 text-slate-400 hover:text-slate-100 hover:bg-slate-800/60'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
     </div>

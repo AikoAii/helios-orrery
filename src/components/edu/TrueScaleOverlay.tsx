@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
+import { useDialogFocusTrap } from '../../hooks/useDialogFocusTrap';
 import { useI18n } from '../../i18n';
 import { computeLightTimeMinutes } from '../../simulation/orbitalMath';
 import type { StarSystemDefinition } from '../../types/orrery';
@@ -27,18 +28,14 @@ export function TrueScaleOverlay({
   const { t, formatFixed, formatNumber } = useI18n();
   const [scaleMode, setScaleMode] = useState<'linear' | 'log'>('linear');
   const [preset, setPreset] = useState<ViewPreset>('trappist-vs-mercury');
+  const dialogRef = useRef<HTMLDivElement | null>(null);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown, true);
-    return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [open, onClose]);
+  useDialogFocusTrap({
+    open,
+    onClose,
+    containerRef: dialogRef,
+    trapFocus: true,
+  });
 
   useEffect(() => {
     if (open && preset === 'trappist-vs-mercury') {
@@ -80,6 +77,7 @@ export function TrueScaleOverlay({
       onClick={onClose}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label={t.edu.scale.title}

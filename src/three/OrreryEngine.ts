@@ -5,11 +5,15 @@ import {
   computeHabitableZoneAU,
   computeLightTimeMinutes,
   computeOrbitalPosition,
+  createLogAuVisualMapper,
   formatEpochDate,
+  mapVisualRadiusForBlend,
   MAX_EPOCH_DAYS,
   MIN_EPOCH_DAYS,
 } from '../simulation/orbitalMath';
 import type {
+  CameraPreset,
+  DistanceScaleMode,
   HabitableZoneMode,
   StarSystemDefinition,
 } from '../types/orrery';
@@ -34,11 +38,12 @@ import {
 } from './textures';
 import { buildHostStar, buildPlanet } from './engine/BodyFactory';
 import { CameraRig } from './engine/CameraRig';
+import { MissionMarkers } from './engine/MissionMarkers';
 import {
   buildAsteroidBeltMesh,
   buildHabitableZoneMesh,
   buildOrreryFrame,
-  createHabitableZoneGeometry,
+  updateHabitableZoneGeometry,
 } from './engine/OrbitVisuals';
 import { PostPipeline } from './engine/PostPipeline';
 import { SceneBackdrop } from './engine/SceneBackdrop';
@@ -83,11 +88,13 @@ export class OrreryEngine {
   private starMaterial: THREE.ShaderMaterial | null = null;
   private starLight: THREE.PointLight;
   private asteroidBeltMesh: THREE.InstancedMesh | null = null;
+  private missionMarkers = new MissionMarkers();
   private planetRuntimes: PlanetRuntime[] = [];
   private hitTargets: THREE.Object3D[] = [];
   private raycaster = new THREE.Raycaster();
 
   private currentSystem: StarSystemDefinition;
+  private logAuMapper: (au: number) => number;
   private focusedBodyId: string | null = null;
   private hoveredBodyId: string | null = null;
   private epochDays = 0;
@@ -97,6 +104,9 @@ export class OrreryEngine {
   private showLabels = true;
   private showHabitableZone = true;
   private hzMode: HabitableZoneMode = 'conservative';
+  private scaleMode: DistanceScaleMode = 'compressed';
+  private scaleBlend = 0;
+  private scaleTarget = 0;
   private reduceMotion = false;
 
   // Pointer drag detection to distinguish click vs orbit drag
@@ -131,6 +141,7 @@ export class OrreryEngine {
     this.container = container;
     this.callbacks = callbacks;
     this.currentSystem = initialSystem;
+    this.logAuMapper = createLogAuVisualMapper(initialSystem);
     this.timeScale = initialSystem.defaultTimeScale;
 
     this.gpuRendererString = getGpuRendererString();
@@ -205,6 +216,7 @@ export class OrreryEngine {
 
     this.systemGroup = new THREE.Group();
     this.scene.add(this.systemGroup);
+    this.scene.add(this.missionMarkers.group);
 
     this.postPipeline = new PostPipeline();
     this.postPipeline.configure(
@@ -295,6 +307,7 @@ export class OrreryEngine {
   private clearCurrentSystem() {
     this.systemGroup.clear();
     this.orreryFrameGroup.clear();
+    this.missionMarkers.clear();
     this.planetRuntimes = [];
     this.hitTargets = [];
     this.hzMesh = null;
@@ -328,6 +341,7 @@ export class OrreryEngine {
 
     this.clearCurrentSystem();
     this.currentSystem = system;
+    this.logAuMapper = createLogAuVisualMapper(system);
 
     if (preserve) {
       this.epochDays = prevEpochDays;
@@ -399,6 +413,10 @@ export class OrreryEngine {
       this.systemGroup.add(runtime.orbitLine);
       this.systemGroup.add(runtime.rootGroup);
     }
+
+    // 6. Lightweight mission timeline markers (hidden when inactive)
+    this.missionMarkers.build(this.planetRuntimes, this.trackDisposable);
+    this.syncHabitableZoneGeometry();
 
     if (preserve && this.focusedBodyId) {
       for (const p of this.planetRuntimes) {
@@ -530,6 +548,32 @@ export class OrreryEngine {
   public setHabitableZoneMode(mode: HabitableZoneMode) {
     if (this.hzMode === mode) return;
     this.hzMode = mode;
+    this.syncHabitableZoneGeometry();
+  }
+
+  public getScaleMode(): DistanceScaleMode {
+    return this.scaleMode;
+  }
+
+  public setScaleMode(mode: DistanceScaleMode) {
+    if (this.scaleMode === mode) return;
+    this.scaleMode = mode;
+    this.scaleTarget = mode === 'log-au' ? 1 : 0;
+    if (this.reduceMotion) {
+      this.scaleBlend = this.scaleTarget;
+      this.syncHabitableZoneGeometry();
+      this.updateOrbits(0);
+    }
+  }
+
+  public setCameraPreset(preset: CameraPreset) {
+    const trackedRuntime = this.focusedBodyId
+      ? this.planetRuntimes.find((p) => p.def.id === this.focusedBodyId)
+      : undefined;
+    this.cameraRig.applyPreset(preset, this.currentSystem, trackedRuntime);
+  }
+
+  private syncHabitableZoneGeometry() {
     if (!this.hzMesh) return;
     const system = this.currentSystem;
     const hzAU = computeHabitableZoneAU(
@@ -537,11 +581,23 @@ export class OrreryEngine {
       system.star.temperatureK,
       this.hzMode,
     );
-    const hzInner = Math.max(system.star.visualRadius * 1.55, system.hzVisualMapper(hzAU.innerAU));
-    const hzOuter = Math.max(hzInner + 2.5, system.hzVisualMapper(hzAU.outerAU));
-    const nextGeo = this.trackDisposable(createHabitableZoneGeometry(hzInner, hzOuter, 128));
-    this.hzMesh.geometry.dispose();
-    this.hzMesh.geometry = nextGeo;
+    const compressedInner = Math.max(
+      system.star.visualRadius * 1.55,
+      system.hzVisualMapper(hzAU.innerAU),
+    );
+    const compressedOuter = Math.max(
+      compressedInner + 2.5,
+      system.hzVisualMapper(hzAU.outerAU),
+    );
+    const inner = Math.max(
+      system.star.visualRadius * 1.55,
+      mapVisualRadiusForBlend(hzAU.innerAU, compressedInner, this.logAuMapper, this.scaleBlend),
+    );
+    const outer = Math.max(
+      inner + 2.0,
+      mapVisualRadiusForBlend(hzAU.outerAU, compressedOuter, this.logAuMapper, this.scaleBlend),
+    );
+    updateHabitableZoneGeometry(this.hzMesh.geometry, inner, outer);
   }
 
   public getEpochDays(): number {
@@ -669,7 +725,17 @@ export class OrreryEngine {
       p.prevWorldPos.copy(p.worldPos);
 
       const state = computeOrbitalPosition(p.def.orbit, this.epochDays, starMass);
-      p.worldPos.set(state.x, state.y, state.z);
+      const targetVisualRadius = mapVisualRadiusForBlend(
+        p.def.orbit.semiMajorAxisAU,
+        p.def.orbit.visualRadius,
+        this.logAuMapper,
+        this.scaleBlend,
+      );
+      const radiusScale = targetVisualRadius / Math.max(p.def.orbit.visualRadius, 1e-6);
+
+      // Uniformly scaling the orbit curve and world position keeps planets pinned to their exact ellipse
+      p.orbitLine.scale.setScalar(radiusScale);
+      p.worldPos.set(state.x * radiusScale, state.y * radiusScale, state.z * radiusScale);
       p.rootGroup.position.copy(p.worldPos);
 
       p.lastDistanceAU = state.distanceAU;
@@ -727,6 +793,14 @@ export class OrreryEngine {
         }
       }
     }
+
+    this.missionMarkers.update(
+      this.planetRuntimes,
+      this.epochDays,
+      this.elapsedSec,
+      this.focusedBodyId,
+      this.reduceMotion,
+    );
   }
 
   private hideLabelAndLeader(id: string) {
@@ -1002,6 +1076,17 @@ export class OrreryEngine {
 
     if (this.asteroidBeltMesh && this.isPlaying && !this.reduceMotion) {
       this.asteroidBeltMesh.rotation.y += delta * 0.015 * Math.sign(this.timeScale || 1);
+    }
+
+    // Smoothly interpolate between compressed and log-AU orbital scaling
+    if (Math.abs(this.scaleBlend - this.scaleTarget) > 0.0008) {
+      this.scaleBlend = this.reduceMotion
+        ? this.scaleTarget
+        : THREE.MathUtils.damp(this.scaleBlend, this.scaleTarget, 6.2, delta);
+      if (Math.abs(this.scaleBlend - this.scaleTarget) <= 0.001) {
+        this.scaleBlend = this.scaleTarget;
+      }
+      this.syncHabitableZoneGeometry();
     }
 
     this.updateOrbits(delta);

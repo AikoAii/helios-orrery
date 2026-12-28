@@ -291,3 +291,56 @@ export function computeTimeScaleSonificationFreq(daysPerSecond: number): number 
   const clamped = Math.max(0, Math.min(1, norm));
   return 180 + clamped * 360;
 }
+
+export interface VelocityDroneModulation {
+  /** Clamped vis-viva velocity ratio relative to mean orbital speed [0.5..2.0] */
+  velocityRatio: number;
+  /** Target low-pass filter cutoff frequency in Hz [90..1200] */
+  cutoffHz: number;
+  /** Subtle harmonic detune offset in cents [-14..14] */
+  detuneCents: number;
+}
+
+/**
+ * Computes smooth, bounded spectral drone modulation from the active planet's
+ * instantaneous vis-viva speed ratio (`v / v_mean`) and simulation time scale.
+ * Safely guards against NaN, Infinity, zero, and extreme orbital speeds.
+ */
+export function computeVelocityDroneModulation(
+  velocityKmS: number,
+  meanSpeedKmS: number,
+  daysPerSecond: number,
+  baseCutoffHz: number,
+): VelocityDroneModulation {
+  const safeBase = Number.isFinite(baseCutoffHz) ? Math.max(110, Math.min(900, baseCutoffHz)) : 320;
+  const hasValidRatio =
+    Number.isFinite(velocityKmS) &&
+    Number.isFinite(meanSpeedKmS) &&
+    velocityKmS > 0 &&
+    meanSpeedKmS > 0;
+  const rawRatio = hasValidRatio ? velocityKmS / meanSpeedKmS : 1.0;
+  const velocityRatio = Math.max(0.5, Math.min(2.0, rawRatio));
+
+  // Centered logarithmic offset in [-1..+1] around v = v_mean
+  const ratioNorm = Math.max(-1, Math.min(1, Math.log2(velocityRatio)));
+
+  // Gentle time-scale opening factor in [0..1]
+  const absRate = Number.isFinite(daysPerSecond) ? Math.abs(daysPerSecond) : 0;
+  const speedNorm =
+    absRate > 0.05
+      ? Math.max(0, Math.min(1, (Math.log10(Math.min(400, absRate)) + 1.3) / 3.9))
+      : 0;
+
+  const cutoffHz = Math.max(
+    90,
+    Math.min(1200, safeBase * (1 + ratioNorm * 0.42 + speedNorm * 0.16)),
+  );
+  const detuneCents = Math.max(-14, Math.min(14, ratioNorm * 9.0 + speedNorm * 4.0));
+
+  return {
+    velocityRatio,
+    cutoffHz,
+    detuneCents,
+  };
+}
+

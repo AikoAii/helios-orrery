@@ -142,7 +142,7 @@ export function layoutLabels(
   for (const it of items) resolveObstacles(it);
 
   // Iterative pairwise vertical relaxation preserving sorted order (prevents crossings)
-  const iterations = compact ? 8 : 6;
+  const iterations = compact ? 12 : 10;
   for (let pass = 0; pass < iterations; pass += 1) {
     let moved = false;
     for (let i = 0; i < items.length; i += 1) {

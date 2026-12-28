@@ -1,7 +1,7 @@
 import { useCallback, type RefObject } from 'react';
 import type { Locale } from '../i18n';
 import type { OrreryEngine } from '../three/OrreryEngine';
-import type { HabitableZoneMode } from '../types/orrery';
+import type { CameraPreset, DistanceScaleMode, HabitableZoneMode } from '../types/orrery';
 import { serializeUrlState } from '../utils/urlState';
 
 export interface UrlSyncSnapshot {
@@ -9,6 +9,8 @@ export interface UrlSyncSnapshot {
   selectedBodyId: string | null;
   locale: Locale;
   hzMode: HabitableZoneMode;
+  scaleMode: DistanceScaleMode;
+  cameraPreset: CameraPreset;
   showOrbits: boolean;
   showLabels: boolean;
 }
@@ -18,6 +20,8 @@ export interface UrlSyncOverrides {
   bodyId?: string | null;
   epochDays?: number;
   hzMode?: HabitableZoneMode;
+  scaleMode?: DistanceScaleMode;
+  cameraPreset?: CameraPreset;
 }
 
 /**
@@ -38,6 +42,8 @@ export function useUrlStateSync(
           lang: s.locale,
           epochDays: overrides?.epochDays ?? engineRef.current?.getEpochDays() ?? 0,
           hzMode: overrides?.hzMode ?? s.hzMode,
+          scaleMode: overrides?.scaleMode ?? s.scaleMode,
+          cameraPreset: overrides?.cameraPreset ?? s.cameraPreset,
           showOrbits: s.showOrbits,
           showLabels: s.showLabels,
         });
@@ -58,6 +64,8 @@ export function useUrlStateSync(
       lang: s.locale,
       epochDays: engineRef.current?.getEpochDays() ?? 0,
       hzMode: s.hzMode,
+      scaleMode: s.scaleMode,
+      cameraPreset: s.cameraPreset,
       showOrbits: s.showOrbits,
       showLabels: s.showLabels,
     });

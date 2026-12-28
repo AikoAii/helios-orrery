@@ -7,6 +7,7 @@ import {
   computeRelativeWeightKg,
   computeTravelTimeYears,
   PARKER_PEAK_SPEED_KMS,
+  resolveMissionPhase,
   VOYAGER_1_SPEED_KMS,
 } from '../../simulation/orbitalMath';
 import type {
@@ -229,25 +230,51 @@ export function ExploreTab({ system, planet, telemetry }: ExploreTabProps) {
                 <span>{t.telemetry.missionsTitle}</span>
               </div>
               <ul className="space-y-1.5">
-                {planet.missions.map((mission) => (
-                  <li
-                    key={mission.id}
-                    className="rounded border border-slate-800/80 bg-slate-900/40 px-2.5 py-1.5 text-[11px]"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-medium text-slate-100">{mission.name}</span>
-                      <span className="font-mono text-[10px] text-slate-400 shrink-0">
-                        {mission.year}
-                      </span>
-                    </div>
-                    <div className="text-[10px] text-slate-400">{mission.agency}</div>
-                    {t.catalog.missions[mission.id] && (
-                      <p className="text-[11px] text-slate-300 leading-snug mt-0.5">
-                        {t.catalog.missions[mission.id]}
-                      </p>
-                    )}
-                  </li>
-                ))}
+                {planet.missions.map((mission) => {
+                  const phaseState = resolveMissionPhase(mission.id, telemetry.epochDays);
+                  const phaseLabel = t.telemetry.missionStatus.phases[phaseState.phase];
+                  const statusTone = phaseState.isActive
+                    ? 'border-emerald-700/60 bg-emerald-950/50 text-emerald-300'
+                    : phaseState.phase === 'completed'
+                      ? 'border-slate-700/80 bg-slate-800/70 text-slate-300'
+                      : 'border-amber-700/60 bg-amber-950/40 text-amber-300';
+                  return (
+                    <li
+                      key={mission.id}
+                      className="rounded border border-slate-800/80 bg-slate-900/40 px-2.5 py-1.5 text-[11px]"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-medium text-slate-100">{mission.name}</span>
+                        <span className="font-mono text-[10px] text-slate-400 shrink-0">
+                          {mission.year}
+                        </span>
+                      </div>
+                      <div className="mt-1 flex items-center justify-between gap-2">
+                        <span className="text-[10px] text-slate-400 truncate">
+                          {mission.agency}
+                        </span>
+                        <span
+                          className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[9px] font-medium whitespace-nowrap shrink-0 ${statusTone}`}
+                        >
+                          {phaseLabel}
+                        </span>
+                      </div>
+                      {phaseState.isActive && phaseState.progress > 0 && phaseState.progress < 1 && (
+                        <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-slate-800">
+                          <div
+                            className="h-full rounded-full bg-emerald-400/80 transition-[width] duration-200"
+                            style={{ width: `${Math.round(phaseState.progress * 100)}%` }}
+                          />
+                        </div>
+                      )}
+                      {t.catalog.missions[mission.id] && (
+                        <p className="text-[11px] text-slate-300 leading-snug mt-1">
+                          {t.catalog.missions[mission.id]}
+                        </p>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           )}

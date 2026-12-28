@@ -1,6 +1,9 @@
 import { ExternalLink, Info } from 'lucide-react';
 import { useI18n } from '../../i18n';
-import { computeHabitableZoneComparison } from '../../simulation/orbitalMath';
+import {
+  computeHabitableZoneComparison,
+  computeTransitGeometry,
+} from '../../simulation/orbitalMath';
 import type {
   LiveTelemetrySnapshot,
   PlanetDefinition,
@@ -17,6 +20,13 @@ export function ScienceTab({ system, planet, telemetry }: ScienceTabProps) {
   const { t, formatNumber, formatFixed, formatSignedFixed } = useI18n();
   const planetText = t.catalog.planets[planet.id];
   const hz = computeHabitableZoneComparison(system.star.luminositySolar, system.star.temperatureK);
+  const transit = computeTransitGeometry(
+    planet.orbit,
+    telemetry.epochDays,
+    system.star.massSolar,
+    system.star.radiusSolar,
+    planet.radiusEarth,
+  );
   const precAU = planet.orbit.semiMajorAxisAU < 0.1 ? 4 : 3;
 
   const periodDays = planet.orbit.orbitalPeriodDays;
@@ -109,6 +119,55 @@ export function ScienceTab({ system, planet, telemetry }: ScienceTabProps) {
             = {formatFixed(telemetry.velocityKmS, 2)} {t.telemetry.units.kmS}
           </div>
         </div>
+      </div>
+
+      {/* Contextual transit / occultation / node geometry (analytic, zero shadow maps) */}
+      <div className="px-4 py-3 space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-semibold text-slate-200">
+            {t.telemetry.transit.title}
+          </span>
+          <span
+            className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[9px] font-medium whitespace-nowrap shrink-0 ${
+              transit.kind === 'transit' || transit.kind === 'occultation'
+                ? 'border-amber-600/60 bg-amber-950/50 text-amber-200'
+                : transit.kind === 'ascending-node' || transit.kind === 'descending-node'
+                  ? 'border-sky-600/60 bg-sky-950/40 text-sky-300'
+                  : 'border-slate-700/80 bg-slate-900/50 text-slate-400'
+            }`}
+          >
+            {t.telemetry.transit.kinds[transit.kind]}
+          </span>
+        </div>
+        <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-[11px]">
+          <div>
+            <div className="text-slate-400">{t.telemetry.transit.impactParam}</div>
+            <div className="font-mono tabular-nums text-slate-100 mt-0.5">
+              {formatFixed(transit.impactParameter, transit.impactParameter < 10 ? 2 : 1)}
+            </div>
+            <div className="text-[10px] text-slate-400">
+              {transit.isFrontSide
+                ? t.telemetry.transit.frontSide
+                : t.telemetry.transit.backSide}
+            </div>
+          </div>
+          <div>
+            <div className="text-slate-400">{t.telemetry.transit.nodeOffset}</div>
+            <div className="font-mono tabular-nums text-slate-100 mt-0.5">
+              {formatFixed(transit.nodeOffsetDeg, 1)}{t.telemetry.units.deg}
+            </div>
+            <div className="text-[10px] text-slate-400">
+              {transit.nearNode === 'ascending'
+                ? t.telemetry.transit.nodeAscending
+                : transit.nearNode === 'descending'
+                  ? t.telemetry.transit.nodeDescending
+                  : t.telemetry.transit.nodeNone}
+            </div>
+          </div>
+        </div>
+        <p className="text-[10px] text-slate-400 leading-snug">
+          {t.telemetry.transit.observerNote}
+        </p>
       </div>
 
       {/* Kopparapu HZ comparison (Conservative + Optimistic) */}

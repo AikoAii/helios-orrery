@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Circle, HelpCircle, RotateCcw, Trophy, X } from 'lucide-react';
 import {
   CHALLENGES,
   evaluateChallenge,
   type ChallengeId,
 } from '../../data/challenges';
+import { useDialogFocusTrap } from '../../hooks/useDialogFocusTrap';
 import { useI18n } from '../../i18n';
 import { useTelemetrySnapshot } from '../../state/telemetryStore';
 import type { StarSystemDefinition } from '../../types/orrery';
@@ -39,18 +40,14 @@ export function MiniChallenge({
   const { t } = useI18n();
   const telemetry = useTelemetrySnapshot();
   const [openHintId, setOpenHintId] = useState<ChallengeId | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown, true);
-    return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [open, onClose]);
+  useDialogFocusTrap({
+    open,
+    onClose,
+    containerRef: dialogRef,
+    trapFocus: false,
+  });
 
   // Evaluate live simulation & telemetry conditions locally (zero App/ControlDock re-renders)
   useEffect(() => {
@@ -88,6 +85,7 @@ export function MiniChallenge({
 
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-label={t.edu.challenges.title}
       data-testid="mini-challenge-panel"

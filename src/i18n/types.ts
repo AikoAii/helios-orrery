@@ -3,6 +3,8 @@ import type {
   HabitabilityStatus,
   HabitableZoneMode,
   InteriorLayerId,
+  MissionPhase,
+  TransitEventKind,
   VerificationStatus,
 } from '../types/orrery';
 
@@ -109,6 +111,12 @@ export interface TranslationDictionary {
     capturePng: string;
     captureSuccess: string;
     captureError: string;
+    exportTitle: string;
+    exportJson: string;
+    exportCsv: string;
+    exportJsonSuccess: string;
+    exportCsvSuccess: string;
+    exportError: string;
   };
   edu: {
     menuButton: string;
@@ -244,6 +252,22 @@ export interface TranslationDictionary {
       autumn: string;
       winter: string;
     };
+    scale: {
+      label: string;
+      compressed: string;
+      logAu: string;
+      compressedTitle: string;
+      logAuTitle: string;
+    };
+    camera: {
+      label: string;
+      ecliptic: string;
+      polar: string;
+      side: string;
+      eclipticAria: string;
+      polarAria: string;
+      sideAria: string;
+    };
   };
   telemetry: {
     cardAria: string;
@@ -346,6 +370,25 @@ export interface TranslationDictionary {
     status: Record<VerificationStatus, string>;
     detectionMethods: Record<DetectionMethod, string>;
     interiorLayers: Record<InteriorLayerId, string>;
+    missionStatus: {
+      activeBadge: string;
+      historicalBadge: string;
+      upcomingBadge: string;
+      phases: Record<MissionPhase, string>;
+    };
+    transit: {
+      title: string;
+      statusLabel: string;
+      impactParam: string;
+      nodeOffset: string;
+      observerNote: string;
+      frontSide: string;
+      backSide: string;
+      nodeNone: string;
+      nodeAscending: string;
+      nodeDescending: string;
+      kinds: Record<TransitEventKind, string>;
+    };
   };
   timeScale: {
     paused: string;

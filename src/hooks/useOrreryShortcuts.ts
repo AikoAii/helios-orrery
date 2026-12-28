@@ -21,6 +21,26 @@ export interface OrreryShortcutHandlers {
 }
 
 /**
+ * Returns true when keyboard focus resides inside an editable form field or contentEditable region.
+ */
+export function isEditableElement(target: EventTarget | null): boolean {
+  if (!target || typeof target !== 'object') return false;
+  const el = target as HTMLElement;
+  const tag = typeof el.tagName === 'string' ? el.tagName.toUpperCase() : '';
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
+    return true;
+  }
+  if (el.isContentEditable) {
+    return true;
+  }
+  if (typeof el.closest === 'function') {
+    const editableAncestor = el.closest('[contenteditable="true"], [contenteditable=""]');
+    if (editableAncestor) return true;
+  }
+  return false;
+}
+
+/**
  * Registers global keyboard shortcuts once using a mutable state ref:
  * Ctrl+K/Cmd+K or / (search), Space (play/pause), H (dock), Esc (close/overview), Arrows (cycle).
  */
@@ -49,11 +69,9 @@ export function useOrreryShortcuts(
         return;
       }
 
-      const target = e.target as HTMLElement | null;
-      const isInput =
-        target &&
-        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT');
-      if (isInput) return;
+      if (isEditableElement(e.target) || isEditableElement(document.activeElement)) {
+        return;
+      }
 
       if (e.key === '/') {
         if (stateRef.current.compareOpen || stateRef.current.scaleOpen) return;

@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, X } from 'lucide-react';
+import { useDialogFocusTrap } from '../../hooks/useDialogFocusTrap';
 import { useI18n } from '../../i18n';
 import { computeRelativeGravity, computeRelativeWeightKg } from '../../simulation/orbitalMath';
 import type { StarSystemDefinition } from '../../types/orrery';
@@ -29,6 +30,7 @@ export function CompareModal({
   const [bodyBId, setBodyBId] = useState('trappist-1e');
   const [scaleMode, setScaleMode] = useState<'auto' | 'relative' | 'split'>('auto');
   const [earthWeightKg, setEarthWeightKg] = useState(60);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
 
   const bodyA = useMemo(
     () => catalog.find((c) => c.id === bodyAId) ?? catalog[0],
@@ -39,17 +41,12 @@ export function CompareModal({
     [catalog, bodyBId],
   );
 
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown, true);
-    return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [open, onClose]);
+  useDialogFocusTrap({
+    open,
+    onClose,
+    containerRef: dialogRef,
+    trapFocus: true,
+  });
 
   useEffect(() => {
     if (open && bodyA && bodyB && bodyA.systemId !== bodyB.systemId) {
@@ -260,6 +257,7 @@ export function CompareModal({
       onClick={onClose}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label={t.edu.compare.title}

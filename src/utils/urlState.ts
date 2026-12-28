@@ -4,7 +4,15 @@ import {
   formatEpochDate,
   parseIsoDateToEpochDays,
 } from '../simulation/orbitalMath';
-import type { HabitableZoneMode, StarSystemDefinition } from '../types/orrery';
+import type {
+  CameraPreset,
+  DistanceScaleMode,
+  HabitableZoneMode,
+  StarSystemDefinition,
+} from '../types/orrery';
+
+export const DEFAULT_SCALE_MODE: DistanceScaleMode = 'compressed';
+export const DEFAULT_CAMERA_PRESET: CameraPreset = 'ecliptic';
 
 export interface ParsedUrlState {
   systemId: string;
@@ -12,6 +20,8 @@ export interface ParsedUrlState {
   lang?: Locale;
   epochDays?: number;
   hzMode: HabitableZoneMode;
+  scaleMode: DistanceScaleMode;
+  cameraPreset: CameraPreset;
   showOrbits: boolean;
   showLabels: boolean;
 }
@@ -22,6 +32,8 @@ export interface SerializableUrlState {
   lang: Locale;
   epochDays: number;
   hzMode: HabitableZoneMode;
+  scaleMode: DistanceScaleMode;
+  cameraPreset: CameraPreset;
   showOrbits: boolean;
   showLabels: boolean;
 }
@@ -41,9 +53,27 @@ export function parseLocaleParam(raw: string | null): Locale | undefined {
   return undefined;
 }
 
+export function parseScaleModeParam(raw: string | null): DistanceScaleMode {
+  if (!raw) return DEFAULT_SCALE_MODE;
+  const normalized = raw.trim().toLowerCase();
+  if (normalized === 'log-au' || normalized === 'compressed') return normalized;
+  return DEFAULT_SCALE_MODE;
+}
+
+export function parseCameraPresetParam(raw: string | null): CameraPreset {
+  if (!raw) return DEFAULT_CAMERA_PRESET;
+  const normalized = raw.trim().toLowerCase();
+  if (normalized === 'polar' || normalized === 'side' || normalized === 'ecliptic') {
+    return normalized;
+  }
+  return DEFAULT_CAMERA_PRESET;
+}
+
 /**
- * Parses and strictly sanitizes URL query params (`?sys=&body=&lang=&epoch=&hz=&orbits=&labels=`).
- * Unknown IDs, malformed dates, out-of-range epochs, or invalid booleans fall back safely.
+ * Parses and strictly sanitizes URL query params
+ * (`?sys=&body=&lang=&epoch=&hz=&scale=&cam=&orbits=&labels=`).
+ * Unknown IDs, malformed dates, out-of-range epochs, or invalid enums/booleans fall back safely.
+ * Older share links without `scale` or `cam` continue to resolve to default values.
  */
 export function parseUrlState(
   search: string,
@@ -58,6 +88,8 @@ export function parseUrlState(
       systemId: defaultSystem.id,
       bodyId: null,
       hzMode: DEFAULT_HZ_MODE,
+      scaleMode: DEFAULT_SCALE_MODE,
+      cameraPreset: DEFAULT_CAMERA_PRESET,
       showOrbits: true,
       showLabels: true,
     };
@@ -85,6 +117,8 @@ export function parseUrlState(
   const hzMode: HabitableZoneMode =
     rawHz === 'optimistic' || rawHz === 'conservative' ? rawHz : DEFAULT_HZ_MODE;
 
+  const scaleMode = parseScaleModeParam(params.get('scale'));
+  const cameraPreset = parseCameraPresetParam(params.get('cam'));
   const showOrbits = parseBoolParam(params.get('orbits'), true);
   const showLabels = parseBoolParam(params.get('labels'), true);
 
@@ -94,6 +128,8 @@ export function parseUrlState(
     ...(lang ? { lang } : {}),
     ...(parsedEpoch !== null ? { epochDays: parsedEpoch } : {}),
     hzMode,
+    scaleMode,
+    cameraPreset,
     showOrbits,
     showLabels,
   };
@@ -112,6 +148,12 @@ export function serializeUrlState(state: SerializableUrlState): string {
   params.set('epoch', formatEpochDate(state.epochDays));
   if (state.hzMode !== DEFAULT_HZ_MODE) {
     params.set('hz', state.hzMode);
+  }
+  if (state.scaleMode !== DEFAULT_SCALE_MODE) {
+    params.set('scale', state.scaleMode);
+  }
+  if (state.cameraPreset !== DEFAULT_CAMERA_PRESET) {
+    params.set('cam', state.cameraPreset);
   }
   if (!state.showOrbits) {
     params.set('orbits', '0');

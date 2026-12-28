@@ -26,6 +26,11 @@ import {
   parseIsoDateToEpochDays,
   computeNextApsideEpochDays,
   computeNextEquinoxSolsticeEpochDays,
+  createLogAuVisualMapper,
+  mapVisualRadiusForBlend,
+  computeTransitGeometry,
+  MISSION_TIMELINES,
+  resolveMissionPhase,
 } from './orbitalMath';
 import { STAR_SYSTEMS } from '../data/starSystems';
 
@@ -298,4 +303,128 @@ test('computeNextEquinoxSolsticeEpochDays jumps strictly forward to approximate 
   const nextDec = computeNextEquinoxSolsticeEpochDays(dec, 'winter-solstice');
   assert.equal(formatEpochDate(nextDec), '2027-12-21');
 });
+
+test('createLogAuVisualMapper is strictly monotonic and keeps HZ consistent across all 4 systems', () => {
+  for (const sys of STAR_SYSTEMS) {
+    const logMap = createLogAuVisualMapper(sys);
+    assert.equal(logMap(0), 0);
+
+    // Strictly monotonic across all planets ordered by semi-major axis
+    const sorted = [...sys.planets].sort(
+      (a, b) => a.orbit.semiMajorAxisAU - b.orbit.semiMajorAxisAU,
+    );
+    let prevR = sys.star.visualRadius;
+    for (const p of sorted) {
+      const r = logMap(p.orbit.semiMajorAxisAU);
+      assert.ok(Number.isFinite(r) && r > prevR, `${sys.id}/${p.id}: expected r (${r}) > ${prevR}`);
+      assert.ok(r <= sys.eclipticRadius, `${sys.id}/${p.id}: expected r (${r}) inside eclipticRadius`);
+      prevR = r;
+    }
+
+    // Kopparapu conservative & optimistic HZ bounds map monotonically with same mapper
+    const hz = computeHabitableZoneComparison(sys.star.luminositySolar, sys.star.temperatureK);
+    const optIn = logMap(hz.optimistic.innerAU);
+    const conIn = logMap(hz.conservative.innerAU);
+    const conOut = logMap(hz.conservative.outerAU);
+    const optOut = logMap(hz.optimistic.outerAU);
+    assert.ok(optIn < conIn && conIn < conOut && conOut < optOut);
+
+    // Blend endpoints match compressed (0) and log-au (1) exactly
+    const sample = sorted[0];
+    assert.equal(
+      mapVisualRadiusForBlend(sample.orbit.semiMajorAxisAU, sample.orbit.visualRadius, logMap, 0),
+      sample.orbit.visualRadius,
+    );
+    assert.equal(
+      mapVisualRadiusForBlend(sample.orbit.semiMajorAxisAU, sample.orbit.visualRadius, logMap, 1),
+      logMap(sample.orbit.semiMajorAxisAU),
+    );
+    const mid = mapVisualRadiusForBlend(
+      sample.orbit.semiMajorAxisAU,
+      sample.orbit.visualRadius,
+      logMap,
+      0.5,
+    );
+    assert.ok(
+      Math.abs(mid - (sample.orbit.visualRadius + logMap(sample.orbit.semiMajorAxisAU)) * 0.5) <
+        1e-6,
+    );
+  }
+});
+
+test('computeTransitGeometry detects transit, occultation, node crossing, and off-alignment accurately', () => {
+  const coplanar = {
+    semiMajorAxisAU: 0.05,
+    visualRadius: 10,
+    eccentricity: 0,
+    inclinationDeg: 0,
+    longitudeOfAscendingNodeDeg: 0,
+    argumentOfPeriapsisDeg: 0,
+    meanAnomalyAtEpochDeg: 0,
+    orbitalPeriodDays: 10,
+  };
+
+  // Along +X at M=0; observer along +X sees a transit (front side, b = 0)
+  const transit = computeTransitGeometry(coplanar, 0, 1, 1, 1, { x: 1, y: 0, z: 0 });
+  assert.equal(transit.kind, 'transit');
+  assert.equal(transit.isFrontSide, true);
+  assert.ok(transit.impactParameter < 1e-6);
+
+  // Observer along -X sees an occultation (back side, b = 0)
+  const occultation = computeTransitGeometry(coplanar, 0, 1, 1, 1, { x: -1, y: 0, z: 0 });
+  assert.equal(occultation.kind, 'occultation');
+  assert.equal(occultation.isFrontSide, false);
+  assert.ok(occultation.impactParameter < 1e-6);
+
+  // Half-period later, planet is at ascending/descending node crossing for perpendicular observer
+  const nodeCheck = computeTransitGeometry(coplanar, 5, 1, 1, 1, { x: 0, y: 1, z: 0 }, 12);
+  assert.equal(nodeCheck.kind, 'descending-node');
+  assert.equal(nodeCheck.nearNode, 'descending');
+  assert.ok(nodeCheck.nodeOffsetDeg < 1e-4);
+
+  // High inclination & away from nodes returns none
+  const inclinedOffNode = {
+    ...coplanar,
+    inclinationDeg: 45,
+    meanAnomalyAtEpochDeg: 90,
+  };
+  const miss = computeTransitGeometry(inclinedOffNode, 0, 1, 1, 1, { x: 0, y: 1, z: 0 }, 12);
+  assert.equal(miss.kind, 'none');
+  assert.equal(miss.nearNode, null);
+  assert.ok(miss.impactParameter > 1);
+});
+
+test('mission timeline solver covers all 17 unique catalog missions with accurate phase transitions', () => {
+  const uniqueIds = new Set(
+    STAR_SYSTEMS.flatMap((s) => s.planets.flatMap((p) => p.missions.map((m) => m.id))),
+  );
+  assert.equal(uniqueIds.size, 17);
+  for (const id of uniqueIds) {
+    assert.ok(id in MISSION_TIMELINES, `Missing timeline entry for mission ${id}`);
+  }
+
+  // MESSENGER: 2004-08-03 launch -> 2011-03-18 orbit -> 2015-04-30 end
+  const baseMs = Date.UTC(2026, 11, 20, 0, 0, 0);
+  const toDays = (y: number, m: number, d: number) => (Date.UTC(y, m - 1, d, 12, 0, 0) - baseMs) / 86_400_000;
+
+  assert.equal(resolveMissionPhase('messenger', toDays(2000, 1, 1)).phase, 'pre-launch');
+  assert.equal(resolveMissionPhase('messenger', toDays(2004, 8, 10)).phase, 'launch');
+  assert.equal(resolveMissionPhase('messenger', toDays(2006, 1, 1)).phase, 'cruise');
+  assert.equal(resolveMissionPhase('messenger', toDays(2009, 1, 1)).phase, 'flyby');
+  assert.equal(resolveMissionPhase('messenger', toDays(2011, 6, 1)).phase, 'orbit');
+  assert.equal(resolveMissionPhase('messenger', toDays(2016, 1, 1)).phase, 'completed');
+  assert.equal(resolveMissionPhase('messenger', toDays(2016, 1, 1)).markerVisible, false);
+
+  // Perseverance active surface/extended mission at default epoch 2026-12-20
+  const percNow = resolveMissionPhase('perseverance', 0);
+  assert.equal(percNow.isActive, true);
+  assert.equal(percNow.markerVisible, true);
+  assert.equal(percNow.phase, 'extended');
+
+  // Unknown mission safely returns inactive pre-launch
+  const unknown = resolveMissionPhase('nonexistent-mission', 0);
+  assert.equal(unknown.isActive, false);
+  assert.equal(unknown.markerVisible, false);
+});
+
 

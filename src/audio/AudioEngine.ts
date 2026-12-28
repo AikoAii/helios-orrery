@@ -2,6 +2,7 @@ import type { LiveTelemetrySnapshot } from '../types/orrery';
 import {
   clampVolume,
   computeTimeScaleSonificationFreq,
+  computeVelocityDroneModulation,
   createApsideCrossingState,
   DEFAULT_AUDIO_PREFERENCES,
   detectApsideCrossing,
@@ -58,10 +59,13 @@ export class AudioEngine {
   private spectralClass: string;
   private disposed = false;
 
-  // Non-React telemetry subscription for perihelion/aphelion sonification
+  // Non-React telemetry subscription for perihelion/aphelion sonification & velocity modulation
   private telemetryUnsub: (() => void) | null = null;
   private apsideState: ApsideCrossingState = createApsideCrossingState();
   private lastScrubPingMs = 0;
+  private currentTimeScale = 12;
+  private currentVelocityKmS = 0;
+  private currentMeanSpeedKmS = 0;
 
   private readonly onVisibilityChange = () => {
     if (this.disposed || !this.ctx) return;
@@ -277,26 +281,74 @@ export class AudioEngine {
     this.ambFilter.Q.setTargetAtTime(profile.filterQ, now, tau);
     this.ambLfo.frequency.setTargetAtTime(profile.lfoRateHz, now, tau);
     this.applyMixGains(0.18);
+    this.applyDroneModulation(this.currentVelocityKmS, this.currentMeanSpeedKmS, 0.35);
+  }
+
+  /** Updates simulation time scale for smooth ambient filter/detune responsiveness. */
+  public setTimeScale(daysPerSecond: number) {
+    this.currentTimeScale = Number.isFinite(daysPerSecond) ? daysPerSecond : 0;
+    this.applyDroneModulation(this.currentVelocityKmS, this.currentMeanSpeedKmS, 0.25);
+  }
+
+  /** Smoothly modulates ambient drone filter cutoff & subtle detune via vis-viva ratio. */
+  public applyDroneModulation(velocityKmS: number, meanSpeedKmS: number, timeConstant = 0.28) {
+    this.currentVelocityKmS = Number.isFinite(velocityKmS) ? velocityKmS : 0;
+    this.currentMeanSpeedKmS = Number.isFinite(meanSpeedKmS) ? meanSpeedKmS : 0;
+    if (
+      this.disposed ||
+      this.muted ||
+      !this.prefs.ambientEnabled ||
+      !this.ctx ||
+      !this.ambFilter ||
+      !this.oscBase ||
+      !this.oscFifth ||
+      !this.oscHarmonic
+    ) {
+      return;
+    }
+    const profile = getSpectralAudioProfile(this.spectralClass);
+    const mod = computeVelocityDroneModulation(
+      this.currentVelocityKmS,
+      this.currentMeanSpeedKmS,
+      this.currentTimeScale,
+      profile.filterCutoffHz,
+    );
+    const now = this.ctx.currentTime;
+    const tau = Math.max(0.08, timeConstant);
+    this.ambFilter.frequency.setTargetAtTime(mod.cutoffHz, now, tau);
+    this.oscBase.detune.setTargetAtTime(mod.detuneCents * 0.6, now, tau);
+    this.oscFifth.detune.setTargetAtTime(mod.detuneCents * 0.85, now, tau);
+    this.oscHarmonic.detune.setTargetAtTime(mod.detuneCents, now, tau);
   }
 
   /** Subscribes directly to external telemetryStore outside React render tree. */
   public connectTelemetryStore(
     store: TelemetrySubscribable,
     isPlanetBodyId: (bodyId: string) => boolean,
+    getMeanSpeedKmS?: (bodyId: string) => number,
   ) {
     this.telemetryUnsub?.();
     this.apsideState = createApsideCrossingState();
     this.telemetryUnsub = store.subscribe(() => {
-      if (this.disposed || this.muted || !this.prefs.sonificationEnabled) {
+      if (this.disposed || this.muted) {
         return;
       }
       const snap = store.getSnapshot();
+      const isPlanet = isPlanetBodyId(snap.bodyId);
+
+      // Subtle velocity-ratio drone modulation (ambientEnabled guarded internally)
+      const meanSpeed = isPlanet && getMeanSpeedKmS ? getMeanSpeedKmS(snap.bodyId) : 0;
+      this.applyDroneModulation(isPlanet ? snap.velocityKmS : 0, meanSpeed, 0.3);
+
+      if (!this.prefs.sonificationEnabled) {
+        return;
+      }
       const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
       const { event, nextState } = detectApsideCrossing(this.apsideState, {
         bodyId: snap.bodyId,
         trueAnomalyDeg: snap.trueAnomalyDeg,
         nowMs,
-        isPlanet: isPlanetBodyId(snap.bodyId),
+        isPlanet,
       });
       this.apsideState = nextState;
       if (event) {

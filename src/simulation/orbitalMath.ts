@@ -1,4 +1,11 @@
-import type { HabitableZoneMode, OrbitalElements, OrbitalStatePoint } from '../types/orrery';
+import type {
+  HabitableZoneMode,
+  OrbitalElements,
+  OrbitalStatePoint,
+  StarSystemDefinition,
+  TransitGeometryResult,
+} from '../types/orrery';
+export { MISSION_TIMELINES, resolveMissionPhase, type MissionPhaseState } from './missionTimeline';
 
 /** Standard gravitational parameter constants and reference speeds */
 const EARTH_ORBITAL_SPEED_KMS = 29.7846918;
@@ -540,3 +547,139 @@ export function createPiecewiseVisualMapper(
     return last.visual + (au - last.au) * slope;
   };
 }
+
+const SOLAR_RADIUS_KM = 695_700;
+const EARTH_RADIUS_KM = 6_371;
+
+/**
+ * Builds a strictly monotonic logarithmic AU -> scene radius mapper calibrated to a star system.
+ * Both orbital curves and Kopparapu habitable-zone boundaries pass through this same function
+ * when `log-au` mode is active, keeping planets pinned inside their physical HZ region.
+ */
+export function createLogAuVisualMapper(
+  system: Pick<StarSystemDefinition, 'star' | 'eclipticRadius' | 'planets'>,
+): (au: number) => number {
+  const planetAxes = system.planets
+    .map((p) => p.orbit.semiMajorAxisAU)
+    .filter((au) => Number.isFinite(au) && au > 0);
+  const planetVisuals = system.planets
+    .map((p) => p.orbit.visualRadius)
+    .filter((v) => Number.isFinite(v) && v > 0);
+
+  const minPlanetAU = planetAxes.length > 0 ? Math.min(...planetAxes) : 0.1;
+  const maxPlanetAU = planetAxes.length > 0 ? Math.max(...planetAxes) : 10;
+  const minAu = Math.max(minPlanetAU * 0.6, 1e-4);
+  const maxAu = Math.max(maxPlanetAU * 1.1, minAu * 2);
+
+  const minVisual = Math.max(
+    system.star.visualRadius * 1.85,
+    planetVisuals.length > 0 ? Math.min(...planetVisuals) * 0.9 : system.star.visualRadius * 2.0,
+  );
+  const maxVisual = Math.max(
+    minVisual + 6,
+    Math.min(
+      system.eclipticRadius - 10,
+      planetVisuals.length > 0 ? Math.max(...planetVisuals) : system.eclipticRadius - 12,
+    ),
+  );
+
+  const logMin = Math.log10(minAu);
+  const logMax = Math.log10(maxAu);
+  const logSpan = Math.max(logMax - logMin, 1e-6);
+
+  return (au: number): number => {
+    if (!Number.isFinite(au) || au <= 0) return 0;
+    if (au < minAu) {
+      return (au / minAu) * minVisual;
+    }
+    const t = (Math.log10(au) - logMin) / logSpan;
+    return minVisual + t * (maxVisual - minVisual);
+  };
+}
+
+/**
+ * Interpolates smoothly between compressed visual radius (blend = 0)
+ * and log-AU visual radius (blend = 1).
+ */
+export function mapVisualRadiusForBlend(
+  au: number,
+  compressedRadius: number,
+  logMapper: (au: number) => number,
+  blend: number,
+): number {
+  const b = Math.max(0, Math.min(1, blend));
+  if (b <= 0) return compressedRadius;
+  const logRadius = logMapper(au);
+  if (b >= 1) return logRadius;
+  return compressedRadius + (logRadius - compressedRadius) * b;
+}
+
+/**
+ * Evaluates contextual transit, occultation, and orbital node geometry from 3D physical
+ * orbital position and an observer line-of-sight vector (default: ecliptic +Z).
+ */
+export function computeTransitGeometry(
+  elements: OrbitalElements,
+  epochDays: number,
+  starMassSolar: number,
+  starRadiusSolar: number,
+  planetRadiusEarth: number,
+  observerDir: { x: number; y: number; z: number } = { x: 0, y: 0, z: 1 },
+  nodeThresholdDeg = 12,
+): TransitGeometryResult {
+  const state = computeOrbitalPosition(elements, epochDays, starMassSolar);
+  const visualMag = Math.hypot(state.x, state.y, state.z);
+  const ux = visualMag > 1e-9 ? state.x / visualMag : 1;
+  const uy = visualMag > 1e-9 ? state.y / visualMag : 0;
+  const uz = visualMag > 1e-9 ? state.z / visualMag : 0;
+
+  // Physical heliocentric position in AU
+  const rx = ux * state.distanceAU;
+  const ry = uy * state.distanceAU;
+  const rz = uz * state.distanceAU;
+
+  const obsMag = Math.hypot(observerDir.x, observerDir.y, observerDir.z);
+  const ox = obsMag > 1e-9 ? observerDir.x / obsMag : 0;
+  const oy = obsMag > 1e-9 ? observerDir.y / obsMag : 0;
+  const oz = obsMag > 1e-9 ? observerDir.z / obsMag : 1;
+
+  const projAU = rx * ox + ry * oy + rz * oz;
+  const rSq = rx * rx + ry * ry + rz * rz;
+  const perpAU = Math.sqrt(Math.max(0, rSq - projAU * projAU));
+
+  const starRadiusAU = (Math.max(starRadiusSolar, 0.01) * SOLAR_RADIUS_KM) / AU_IN_KM;
+  const planetRadiusAU = (Math.max(planetRadiusEarth, 0.01) * EARTH_RADIUS_KM) / AU_IN_KM;
+  const impactParameter = perpAU / Math.max(starRadiusAU + planetRadiusAU, 1e-9);
+  const isFrontSide = projAU > 0;
+
+  // Argument of latitude u = omega + nu determines proximity to ascending (0 deg) / descending (180 deg) node
+  const trueAnomalyDeg = state.trueAnomalyRad / DEG_TO_RAD;
+  const argLatDeg = (((elements.argumentOfPeriapsisDeg + trueAnomalyDeg) % 360) + 360) % 360;
+  const ascDist = Math.min(argLatDeg, 360 - argLatDeg);
+  const descDist = Math.abs(argLatDeg - 180);
+  const nodeOffsetDeg = Math.min(ascDist, descDist);
+  const nearNode: 'ascending' | 'descending' | null =
+    nodeOffsetDeg <= nodeThresholdDeg
+      ? ascDist <= descDist
+        ? 'ascending'
+        : 'descending'
+      : null;
+
+  let kind: TransitGeometryResult['kind'] = 'none';
+  if (impactParameter <= 1.0) {
+    kind = isFrontSide ? 'transit' : 'occultation';
+  } else if (nearNode === 'ascending') {
+    kind = 'ascending-node';
+  } else if (nearNode === 'descending') {
+    kind = 'descending-node';
+  }
+
+  return {
+    kind,
+    impactParameter,
+    isFrontSide,
+    nodeOffsetDeg,
+    nearNode,
+  };
+}
+

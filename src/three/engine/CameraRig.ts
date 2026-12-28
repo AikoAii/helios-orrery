@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import type { CameraPreset, StarSystemDefinition } from '../../types/orrery';
 import type { PlanetRuntime } from './types';
 
 const _vecA = new THREE.Vector3();
@@ -90,6 +91,52 @@ export class CameraRig {
 
     this.desiredTarget.copy(runtime.worldPos);
     this.desiredCamPos.copy(runtime.worldPos).add(this.desiredCamOffset);
+    this.transitionActive = true;
+  }
+
+  public applyPreset(
+    preset: CameraPreset,
+    system: StarSystemDefinition,
+    trackedRuntime?: PlanetRuntime,
+  ): void {
+    if (trackedRuntime) {
+      this.followTrackingBody = true;
+      const r = trackedRuntime.def.visualRadius;
+      const dist = trackedRuntime.def.rings ? r * 8.6 : Math.max(r * 6.0, 6.4);
+      _vecA.copy(trackedRuntime.worldPos).normalize();
+      if (_vecA.lengthSq() < 0.001) _vecA.set(1, 0, 0);
+      _vecB.set(-_vecA.z, 0, _vecA.x).normalize();
+
+      if (preset === 'polar') {
+        this.desiredCamOffset.set(0, dist * 1.15, dist * 0.16);
+      } else if (preset === 'side') {
+        this.desiredCamOffset.copy(_vecB).multiplyScalar(dist * 1.05);
+        this.desiredCamOffset.y = dist * 0.08;
+      } else {
+        this.desiredCamOffset
+          .copy(_vecA)
+          .multiplyScalar(-dist * 0.48)
+          .addScaledVector(_vecB, dist * 0.82);
+        this.desiredCamOffset.y = dist * 0.36;
+      }
+
+      this.desiredTarget.copy(trackedRuntime.worldPos);
+      this.desiredCamPos.copy(trackedRuntime.worldPos).add(this.desiredCamOffset);
+      this.transitionActive = true;
+      return;
+    }
+
+    this.followTrackingBody = false;
+    this.desiredTarget.set(0, 0, 0);
+    const baseDist = Math.hypot(...system.defaultCameraPos);
+    if (preset === 'polar') {
+      // Slight Z tilt prevents OrbitControls gimbal singularity at the zenith
+      this.desiredCamPos.set(0, baseDist * 1.12, baseDist * 0.14);
+    } else if (preset === 'side') {
+      this.desiredCamPos.set(baseDist * 1.02, Math.max(2.5, baseDist * 0.08), baseDist * 0.24);
+    } else {
+      this.desiredCamPos.set(...system.defaultCameraPos);
+    }
     this.transitionActive = true;
   }
 
