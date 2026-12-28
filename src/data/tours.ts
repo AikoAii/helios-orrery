@@ -1,14 +1,21 @@
-import type { HabitableZoneMode, StarSystemDefinition } from '../types/orrery';
+import type {
+  CameraPreset,
+  DistanceScaleMode,
+  HabitableZoneMode,
+  StarSystemDefinition,
+} from '../types/orrery';
 
 export interface TourStep {
   id: string;
   systemId: string;
   bodyId: string | null;
   hzMode?: HabitableZoneMode;
+  scaleMode?: DistanceScaleMode;
+  cameraPreset?: CameraPreset;
 }
 
 export interface GuidedTourDefinition {
-  id: 'grand-tour' | 'habitable-hunt' | 'trappist-compact';
+  id: 'grand-tour' | 'habitable-hunt' | 'trappist-compact' | 'resonant-missions';
   steps: TourStep[];
 }
 
@@ -44,6 +51,49 @@ export const GUIDED_TOURS: GuidedTourDefinition[] = [
       { id: 'tc-1d', systemId: 'trappist-1', bodyId: 'trappist-1d', hzMode: 'optimistic' },
       { id: 'tc-1e', systemId: 'trappist-1', bodyId: 'trappist-1e', hzMode: 'conservative' },
       { id: 'tc-1h', systemId: 'trappist-1', bodyId: 'trappist-1h', hzMode: 'conservative' },
+    ],
+  },
+  {
+    id: 'resonant-missions',
+    steps: [
+      {
+        id: 'rm-hd-overview',
+        systemId: 'hd-110067',
+        bodyId: 'hd-110067-star',
+        scaleMode: 'log-au',
+        cameraPreset: 'polar',
+      },
+      {
+        id: 'rm-hd-b',
+        systemId: 'hd-110067',
+        bodyId: 'hd-110067b',
+        cameraPreset: 'side',
+      },
+      {
+        id: 'rm-hd-g',
+        systemId: 'hd-110067',
+        bodyId: 'hd-110067g',
+        scaleMode: 'log-au',
+      },
+      {
+        id: 'rm-lhs-b',
+        systemId: 'lhs-1140',
+        bodyId: 'lhs-1140b',
+        hzMode: 'conservative',
+        cameraPreset: 'side',
+      },
+      {
+        id: 'rm-lhs-d',
+        systemId: 'lhs-1140',
+        bodyId: 'lhs-1140d',
+      },
+      {
+        id: 'rm-sol-mars',
+        systemId: 'solar-system',
+        bodyId: 'mars',
+        scaleMode: 'log-au',
+        cameraPreset: 'ecliptic',
+      },
     ],
   },
 ];

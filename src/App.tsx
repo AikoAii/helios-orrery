@@ -688,6 +688,10 @@ export default function App() {
         setHzMode(step.hzMode);
         engine.setHabitableZoneMode(step.hzMode);
       }
+      if (step.scaleMode && step.scaleMode !== stateRef.current.scaleMode) {
+        setScaleMode(step.scaleMode);
+        engine.setScaleMode(step.scaleMode);
+      }
       if (step.systemId !== stateRef.current.activeSystem.id) {
         const nextSystem = getStarSystemById(step.systemId);
         setSystemId(nextSystem.id);
@@ -700,10 +704,16 @@ export default function App() {
         audioRef.current?.setTimeScale(nextSystem.defaultTimeScale);
       }
       engine.focusBody(step.bodyId);
+      if (step.cameraPreset) {
+        setCameraPreset(step.cameraPreset);
+        engine.setCameraPreset(step.cameraPreset);
+      }
       replaceUrlDiscrete({
         systemId: step.systemId,
         bodyId: step.bodyId,
         ...(step.hzMode ? { hzMode: step.hzMode } : {}),
+        ...(step.scaleMode ? { scaleMode: step.scaleMode } : {}),
+        ...(step.cameraPreset ? { cameraPreset: step.cameraPreset } : {}),
       });
     },
     [replaceUrlDiscrete],
@@ -1023,6 +1033,8 @@ export default function App() {
           selectedBodyId={selectedBodyId}
           openedTrueScale={openedTrueScale}
           openedCompareCrossSystem={openedCompareCrossSystem}
+          scaleMode={scaleMode}
+          cameraPreset={cameraPreset}
           completedIds={completedChallenges}
           onComplete={handleCompleteChallenges}
           onReset={handleResetChallenges}

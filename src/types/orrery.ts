@@ -8,7 +8,7 @@ export type PlanetKind =
   | 'ice-giant'
   | 'sub-neptune';
 
-export type StarSpectralClass = 'G2V' | 'M8V' | 'M1V' | 'M5.5Ve';
+export type StarSpectralClass = 'G2V' | 'K0V' | 'M1V' | 'M4.5V' | 'M5.5Ve' | 'M8V';
 
 export type HabitabilityStatus = 'habitable' | 'inner-edge' | 'outer-edge' | 'too-hot' | 'too-cold';
 

@@ -79,6 +79,48 @@ export const SRC_FARIA_2022: SourceReference = {
   verifiedDate: VERIFIED_DATE,
 };
 
+export const SRC_DITTMANN_2017: SourceReference = {
+  sourceName: 'Dittmann et al. (2017), Nature',
+  sourceUrl: 'https://doi.org/10.1038/nature22055',
+  catalogYear: '2017',
+  verifiedDate: VERIFIED_DATE,
+};
+
+export const SRC_MENT_2019: SourceReference = {
+  sourceName: 'Ment et al. (2019), AJ',
+  sourceUrl: 'https://doi.org/10.3847/1538-3881/aaf1b1',
+  catalogYear: '2019',
+  verifiedDate: VERIFIED_DATE,
+};
+
+export const SRC_LILLO_BOX_2020: SourceReference = {
+  sourceName: 'Lillo-Box et al. (2020), A&A',
+  sourceUrl: 'https://doi.org/10.1051/0004-6361/202038922',
+  catalogYear: '2020',
+  verifiedDate: VERIFIED_DATE,
+};
+
+export const SRC_CADIEUX_2024: SourceReference = {
+  sourceName: 'Cadieux et al. (2024), ApJL (Mass/Radius)',
+  sourceUrl: 'https://doi.org/10.3847/2041-8213/ad1691',
+  catalogYear: '2024',
+  verifiedDate: VERIFIED_DATE,
+};
+
+export const SRC_CADIEUX_2024_JWST: SourceReference = {
+  sourceName: 'Cadieux et al. (2024), ApJL (JWST)',
+  sourceUrl: 'https://doi.org/10.3847/2041-8213/ad5204',
+  catalogYear: '2024',
+  verifiedDate: VERIFIED_DATE,
+};
+
+export const SRC_LUQUE_2023: SourceReference = {
+  sourceName: 'Luque et al. (2023), Nature',
+  sourceUrl: 'https://doi.org/10.1038/s41586-023-06692-3',
+  catalogYear: '2023',
+  verifiedDate: VERIFIED_DATE,
+};
+
 export const VERIFIED_SOURCES: SourceReference[] = [
   SRC_NASA_FACTSHEET,
   SRC_JPL_SSD,
@@ -91,4 +133,10 @@ export const VERIFIED_SOURCES: SourceReference[] = [
   SRC_ANGLADA_2016,
   SRC_DAMASSO_2020,
   SRC_FARIA_2022,
+  SRC_DITTMANN_2017,
+  SRC_MENT_2019,
+  SRC_LILLO_BOX_2020,
+  SRC_CADIEUX_2024,
+  SRC_CADIEUX_2024_JWST,
+  SRC_LUQUE_2023,
 ];

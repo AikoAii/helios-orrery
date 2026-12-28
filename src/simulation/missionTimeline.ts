@@ -32,8 +32,8 @@ function utc(year: number, month = 1, day = 1): number {
 }
 
 /**
- * Verified approximate milestone timelines for all 17 unique space missions
- * and observatories referenced across the four modeled star systems.
+ * Verified approximate milestone timelines for all 19 unique space missions
+ * and observatories referenced across the six modeled star systems.
  */
 export const MISSION_TIMELINES: Readonly<Record<string, MissionTimelineEntry>> = {
   messenger: {
@@ -192,6 +192,22 @@ export const MISSION_TIMELINES: Readonly<Record<string, MissionTimelineEntry>> =
       { phase: 'launch', atMs: utc(1990, 4, 24) },
       { phase: 'orbit', atMs: utc(1990, 5, 20) },
       { phase: 'extended', atMs: utc(2009, 5, 11) },
+    ],
+  },
+  tess: {
+    yearRange: '2018–',
+    milestones: [
+      { phase: 'launch', atMs: utc(2018, 4, 18) },
+      { phase: 'orbit', atMs: utc(2018, 7, 25) },
+      { phase: 'extended', atMs: utc(2020, 7, 4) },
+    ],
+  },
+  cheops: {
+    yearRange: '2019–',
+    milestones: [
+      { phase: 'launch', atMs: utc(2019, 12, 18) },
+      { phase: 'orbit', atMs: utc(2020, 4, 16) },
+      { phase: 'extended', atMs: utc(2023, 9, 1) },
     ],
   },
 };

@@ -15,7 +15,7 @@ test('catalog has unique IDs across all systems, stars, planets, and moons', () 
   const systemIds = new Set<string>();
   const bodyIds = new Set<string>();
 
-  assert.equal(STAR_SYSTEMS.length, 4);
+  assert.equal(STAR_SYSTEMS.length, 6);
 
   for (const sys of STAR_SYSTEMS) {
     assert.ok(sys.id.trim().length > 0, 'system id must be non-empty');
@@ -86,9 +86,9 @@ test('every moon and mission belongs to a valid planet with complete metadata', 
     }
   }
 
-  assert.equal(planetIds.size, 23);
+  assert.equal(planetIds.size, 32);
   assert.equal(totalMoons, 8);
-  assert.equal(uniqueMissionIds.size, 17);
+  assert.equal(uniqueMissionIds.size, 19);
 });
 
 test('all stars and planets obey physical orbital invariants', () => {
@@ -119,11 +119,16 @@ test('all stars and planets obey physical orbital invariants', () => {
   }
 });
 
-test('Proxima c remains marked as candidate and Kopparapu clamps only TRAPPIST-1', () => {
+test('Proxima c and LHS 1140 d remain marked as candidates and Kopparapu clamps only TRAPPIST-1', () => {
   const proxima = getStarSystemById('proxima-centauri');
   const proximaC = proxima.planets.find((p) => p.id === 'proxima-c');
   assert.ok(proximaC, 'proxima-c must exist in proxima-centauri catalog');
   assert.equal(proximaC.status, 'candidate');
+
+  const lhs1140 = getStarSystemById('lhs-1140');
+  const lhs1140D = lhs1140.planets.find((p) => p.id === 'lhs-1140d');
+  assert.ok(lhs1140D, 'lhs-1140d must exist in lhs-1140 catalog');
+  assert.equal(lhs1140D.status, 'candidate');
 
   for (const sys of STAR_SYSTEMS) {
     const hz = computeHabitableZoneComparison(sys.star.luminositySolar, sys.star.temperatureK);
@@ -139,8 +144,8 @@ test('Proxima c remains marked as candidate and Kopparapu clamps only TRAPPIST-1
   }
 });
 
-test('all 11 verified scientific references are complete and linked cleanly', () => {
-  assert.equal(VERIFIED_SOURCES.length, 11);
+test('all 17 verified scientific references are complete and linked cleanly', () => {
+  assert.equal(VERIFIED_SOURCES.length, 17);
   const canonicalUrls = new Set<string>();
 
   for (const src of VERIFIED_SOURCES) {

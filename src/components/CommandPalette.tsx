@@ -7,7 +7,17 @@ import {
   buildSearchCatalog,
   filterSearchCatalog,
   type SearchCatalogItem,
+  type SearchFilterCategory,
 } from '../utils/searchCatalog';
+
+const FILTER_CATEGORIES: SearchFilterCategory[] = [
+  'all',
+  'rocky',
+  'giant',
+  'hz',
+  'candidate',
+  'mission',
+];
 
 interface CommandPaletteProps {
   open: boolean;
@@ -24,12 +34,16 @@ export function CommandPalette({
 }: CommandPaletteProps) {
   const { t } = useI18n();
   const [query, setQuery] = useState('');
+  const [category, setCategory] = useState<SearchFilterCategory>('all');
   const [activeIndex, setActiveIndex] = useState(0);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   const catalog = useMemo(() => buildSearchCatalog(systems, t), [systems, t]);
-  const results = useMemo(() => filterSearchCatalog(catalog, query, 14), [catalog, query]);
+  const results = useMemo(
+    () => filterSearchCatalog(catalog, query, 20, category),
+    [catalog, query, category],
+  );
 
   useDialogFocusTrap({
     open,
@@ -42,13 +56,14 @@ export function CommandPalette({
   useEffect(() => {
     if (open) {
       setQuery('');
+      setCategory('all');
       setActiveIndex(0);
     }
   }, [open]);
 
   useEffect(() => {
     setActiveIndex(0);
-  }, [query]);
+  }, [query, category]);
 
   if (!open) return null;
 
@@ -109,10 +124,36 @@ export function CommandPalette({
           </button>
         </div>
 
+        <div
+          role="group"
+          aria-label={t.search.filters.ariaLabel}
+          className="flex items-center gap-1.5 px-3 py-2 border-b border-slate-800/80 overflow-x-auto orrery-scroll"
+        >
+          {FILTER_CATEGORIES.map((cat) => {
+            const active = category === cat;
+            return (
+              <button
+                key={cat}
+                type="button"
+                aria-pressed={active}
+                data-testid={`search-filter-${cat}`}
+                onClick={() => setCategory(cat)}
+                className={`shrink-0 px-2.5 py-1 rounded text-[11px] font-medium border transition-colors cursor-pointer ${
+                  active
+                    ? 'border-[#e2b866]/70 bg-[#e2b866]/15 text-[#f5d58c]'
+                    : 'border-slate-700/80 bg-slate-900/60 text-slate-300 hover:border-slate-500 hover:text-slate-100'
+                }`}
+              >
+                {t.search.filters[cat]}
+              </button>
+            );
+          })}
+        </div>
+
         <ul
           role="listbox"
           aria-label={t.search.dialogAria}
-          className="max-h-[52vh] overflow-y-auto orrery-scroll divide-y divide-slate-800/50"
+          className="max-h-[48vh] overflow-y-auto orrery-scroll divide-y divide-slate-800/50"
         >
           {results.length === 0 ? (
             <li className="px-4 py-6 text-center text-xs text-slate-400">{t.search.noResults}</li>
@@ -147,7 +188,12 @@ export function CommandPalette({
                         </div>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {item.status === 'candidate' && (
+                        <span className="text-[10px] font-medium uppercase tracking-wider text-amber-300 border border-amber-500/40 bg-amber-500/10 rounded px-1.5 py-0.5">
+                          {t.telemetry.status.candidate}
+                        </span>
+                      )}
                       <span className="text-[10px] font-medium uppercase tracking-wider text-slate-400 border border-slate-700/80 rounded px-1.5 py-0.5">
                         {t.search.kindLabels[item.kind]}
                       </span>

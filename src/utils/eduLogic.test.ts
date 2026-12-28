@@ -20,14 +20,14 @@ import {
 } from './eduLogic';
 import { computeOrbitalPosition, computeNextApsideEpochDays, formatEpochDate } from '../simulation/orbitalMath';
 
-test('buildComparableCatalog includes all stars, planets, and major moons across 4 systems', () => {
+test('buildComparableCatalog includes all stars, planets, and major moons across 6 systems', () => {
   const catalog = buildComparableCatalog(STAR_SYSTEMS);
   const stars = catalog.filter((c) => c.kind === 'star');
   const planets = catalog.filter((c) => c.kind === 'planet');
   const moons = catalog.filter((c) => c.kind === 'moon');
 
-  assert.equal(stars.length, 4);
-  assert.equal(planets.length, 23);
+  assert.equal(stars.length, 6);
+  assert.equal(planets.length, 32);
   assert.equal(moons.length, 8);
 
   const proximaC = catalog.find((c) => c.id === 'proxima-c');
@@ -80,7 +80,7 @@ test('mapTrueScalePosition and TRAPPIST-1 vs Mercury comparison match physical v
 test('all guided tour systemId and bodyId targets exist in STAR_SYSTEMS', () => {
   const errors = validateToursAgainstCatalog(GUIDED_TOURS, STAR_SYSTEMS);
   assert.deepEqual(errors, []);
-  assert.equal(GUIDED_TOURS.length, 3);
+  assert.equal(GUIDED_TOURS.length, 4);
 });
 
 test('every challenge has at least one valid solution matching starSystems.ts and Kopparapu HZ', () => {
@@ -134,7 +134,18 @@ test('every challenge has at least one valid solution matching starSystems.ts an
     },
     openedTrueScale: false,
     openedCompareCrossSystem: false,
+    scaleMode: 'compressed',
+    cameraPreset: 'ecliptic',
   };
+
+  assert.deepEqual(
+    getValidSolutionsForChallenge('lhs1140-water-world', STAR_SYSTEMS),
+    ['lhs-1140b'],
+  );
+  assert.equal(
+    getValidSolutionsForChallenge('hd110067-resonant-transit', STAR_SYSTEMS).length,
+    6,
+  );
 
   for (const ch of CHALLENGES) {
     const solutions = getValidSolutionsForChallenge(ch.id, STAR_SYSTEMS);
@@ -142,14 +153,24 @@ test('every challenge has at least one valid solution matching starSystems.ts an
 
     const solvedCtx: ChallengeContext = {
       ...baseCtx,
+      systemId:
+        ch.id === 'hd110067-resonant-transit'
+          ? 'hd-110067'
+          : ch.id === 'lhs1140-water-world'
+            ? 'lhs-1140'
+            : baseCtx.systemId,
       selectedBodyId:
         ch.id === 'mercury-perihelion'
           ? 'mercury'
-          : ch.id === 'use-true-scale' || ch.id === 'use-compare-mode'
+          : ch.id === 'use-true-scale' ||
+              ch.id === 'use-compare-mode' ||
+              ch.id === 'use-log-au'
             ? null
             : solutions[0],
       openedTrueScale: ch.id === 'use-true-scale',
       openedCompareCrossSystem: ch.id === 'use-compare-mode',
+      scaleMode: ch.id === 'use-log-au' ? 'log-au' : 'compressed',
+      cameraPreset: ch.id === 'hd110067-resonant-transit' ? 'side' : 'ecliptic',
     };
     assert.equal(
       evaluateChallenge(ch.id, solvedCtx, STAR_SYSTEMS),

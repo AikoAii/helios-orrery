@@ -59,6 +59,16 @@ export const en: TranslationDictionary = {
       star: 'Star',
       planet: 'Planet',
       moon: 'Moon',
+      mission: 'Mission',
+    },
+    filters: {
+      ariaLabel: 'Filter search results by category',
+      all: 'All',
+      rocky: 'Rocky',
+      giant: 'Giant / Sub-N',
+      hz: 'HZ',
+      candidate: 'Candidate',
+      mission: 'Mission',
     },
   },
   share: {
@@ -88,7 +98,7 @@ export const en: TranslationDictionary = {
       navTitle: 'Compare Mode',
       navDesc: 'Side-by-side size, gravity, atmosphere & HZ.',
       title: 'Compare Worlds',
-      subtitle: 'Pick any two stars, planets, or major moons across all 4 systems.',
+      subtitle: 'Pick any two stars, planets, or major moons across all 6 systems.',
       worldA: 'World A',
       worldB: 'World B',
       weightInputLabel: 'Earth wt (kg)',
@@ -145,7 +155,7 @@ export const en: TranslationDictionary = {
     },
     tour: {
       navTitle: 'Guided Tour',
-      navDesc: '3 curated bilingual tours with smooth camera jumps.',
+      navDesc: '4 curated bilingual tours with smooth camera jumps.',
       title: 'Guided Tours',
       pickPrompt: 'Choose a short tour to explore curated worlds:',
       allTours: 'All tours',
@@ -165,6 +175,10 @@ export const en: TranslationDictionary = {
         'trappist-compact': {
           title: 'Compact TRAPPIST-1',
           desc: 'Seven Earth-sized planets plus JWST findings on 1b, 1c, and 1d.',
+        },
+        'resonant-missions': {
+          title: 'Resonance, Scale & Transits',
+          desc: 'Explore log-AU spacing, edge-on transit views, TESS/CHEOPS sextuplet HD 110067, and LHS 1140.',
         },
       },
       steps: {
@@ -240,14 +254,38 @@ export const en: TranslationDictionary = {
           title: 'TRAPPIST-1h',
           body: 'Outermost world at 0.0619 AU — still far closer to its star than Mercury is to the Sun.',
         },
+        'rm-hd-overview': {
+          title: 'HD 110067 in Log-AU Scale',
+          body: 'Switch to Log-AU and polar view to inspect six sub-Neptunes locked in a pristine 3:2, 3:2, 3:2, 4:3, 4:3 resonance chain.',
+        },
+        'rm-hd-b': {
+          title: 'Edge-On Transit Geometry',
+          body: 'Side view approximates the near-edge-on orbital plane that lets TESS and CHEOPS detect all six planets in transit.',
+        },
+        'rm-hd-g': {
+          title: 'Outer Anchor HD 110067 g',
+          body: 'Completes 3 orbits for every 4 of planet f (and 1 for every 6 of planet b). Its mass is reported as a 3σ upper limit (< 8.4 M⊕).',
+        },
+        'rm-lhs-b': {
+          title: 'LHS 1140 b — Temperate Ocean World',
+          body: 'Squarely inside the conservative HZ. JWST transmission spectra rule out a thick H₂ envelope, favoring a nitrogen/water-rich atmosphere.',
+        },
+        'rm-lhs-d': {
+          title: 'LHS 1140 d — Disputed Candidate',
+          body: 'Reported from ESPRESSO radial velocities at ~79 days, but later analyses note the signal may reflect stellar activity rather than a planet.',
+        },
+        'rm-sol-mars': {
+          title: 'Compare With Sol (Log-AU)',
+          body: 'In Log-AU mode across our Solar System, inner rocky orbits spread clearly alongside outer gas and ice giants.',
+        },
       },
     },
     challenges: {
       navTitle: 'Mini-Challenges',
-      navDesc: '8 live exploration tasks checked against real data.',
+      navDesc: '11 live exploration tasks checked against real data.',
       title: 'Exploration Challenges',
       resetAria: 'Reset challenge progress',
-      allDone: 'All 8 challenges completed! Great astronomical sleuthing.',
+      allDone: 'All 11 challenges completed! Great astronomical sleuthing.',
       showHint: 'Show hint',
       hideHint: 'Hide hint',
       goToSystem: 'Switch system',
@@ -291,6 +329,21 @@ export const en: TranslationDictionary = {
           title: '8. Cross-System Comparison',
           prompt: 'Open Compare Mode and compare two worlds from different star systems.',
           hint: 'Open Learn → Compare Mode (default Earth vs TRAPPIST-1e works!).',
+        },
+        'use-log-au': {
+          title: '9. Switch to Log-AU Scale',
+          prompt: 'Toggle the bottom dock distance scale from Compressed to Log-AU.',
+          hint: 'Use the Scale toggle on the bottom dock to select Log-AU.',
+        },
+        'hd110067-resonant-transit': {
+          title: '10. Edge-On Resonant Chain',
+          prompt: 'In HD 110067, switch camera to Side view and focus any transiting planet.',
+          hint: 'Switch to HD 110067, pick Side camera preset, then click HD 110067 b–g.',
+        },
+        'lhs1140-water-world': {
+          title: '11. LHS 1140 Water World',
+          prompt: 'Find the confirmed LHS 1140 planet inside the conservative Kopparapu HZ.',
+          hint: 'Switch to LHS 1140 and inspect LHS 1140 b inside the green band.',
         },
       },
     },
@@ -570,6 +623,22 @@ export const en: TranslationDictionary = {
         description:
           'The closest known star to our Solar System, hosting confirmed sub-Earth Proxima d, temperate rocky world Proxima b, and disputed candidate Proxima c.',
       },
+      'lhs-1140': {
+        name: 'LHS 1140 System',
+        shortName: 'LHS 1140',
+        constellation: 'Cetus',
+        distanceLabel: '48.8 ly',
+        description:
+          'Calm M4.5V red dwarf hosting rocky inner world LHS 1140 c, temperate water-world super-Earth LHS 1140 b, and disputed candidate LHS 1140 d.',
+      },
+      'hd-110067': {
+        name: 'HD 110067 System',
+        shortName: 'HD 110067',
+        constellation: 'Coma Berenices',
+        distanceLabel: '105.1 ly',
+        description:
+          'Bright K0V star hosting six transiting sub-Neptunes locked in a pristine 3:2, 3:2, 3:2, 4:3, 4:3 orbital resonance chain observed with TESS and CHEOPS.',
+      },
     },
     stars: {
       sol: {
@@ -591,6 +660,16 @@ export const en: TranslationDictionary = {
         name: 'Proxima Centauri',
         summary:
           'A flare-active red dwarf 4.25 light-years away, gravitationally bound to the binary pair Alpha Centauri A and B.',
+      },
+      'lhs-1140-star': {
+        name: 'LHS 1140',
+        summary:
+          'A calm, slowly rotating M4.5V red dwarf 48.8 light-years away in Cetus, ideal for JWST atmospheric spectroscopy of its transiting planets.',
+      },
+      'hd-110067-star': {
+        name: 'HD 110067',
+        summary:
+          'A bright orange-yellow K0V main-sequence star 105.1 light-years away whose six-planet resonant chain appears undisturbed for billions of years.',
       },
     },
     planets: {
@@ -859,6 +938,109 @@ export const en: TranslationDictionary = {
         ringComposition: 'Speculative extensive dust/ice ring system inferred from disputed direct imaging',
         uncertaintyNote: 'Candidate remains disputed; subsequent studies question whether the RV signal is planetary.',
       },
+      'lhs-1140c': {
+        name: 'LHS 1140 c',
+        shortName: '1140c',
+        classification: 'Hot Rocky Super-Earth',
+        summary:
+          'Dense terrestrial super-Earth orbiting inside the star’s inner habitable edge every 3.78 days, well constrained by transit and ESPRESSO radial velocity data.',
+        discovery: '2019 · Ment et al.',
+        notable: 'Bulk density points to a rocky Earth-like interior',
+        sizeAnalogy: 'About 27% wider than Earth (1.27× Earth diameter)',
+        funFact: 'Its year lasts less than 4 Earth days, receiving intense irradiation compared to Earth.',
+      },
+      'lhs-1140b': {
+        name: 'LHS 1140 b',
+        shortName: '1140b',
+        classification: 'Temperate Water World',
+        summary:
+          'Temperate super-Earth squarely inside LHS 1140’s conservative habitable zone. JWST transmission spectra rule out a thick H₂-rich envelope, favoring a nitrogen/water-rich atmosphere or ocean/ice world.',
+        discovery: '2017 · Dittmann et al.',
+        notable: 'Prime JWST target for temperate high-mean-molecular-weight atmosphere',
+        sizeAnalogy: 'About 73% wider than Earth (1.73× Earth diameter)',
+        funFact: 'With lower bulk density than pure rock, up to ~10–20% of its mass may be water or ice.',
+      },
+      'lhs-1140d': {
+        name: 'LHS 1140 d',
+        shortName: '1140d',
+        classification: 'Outer Candidate Super-Earth',
+        summary:
+          'Non-transiting outer planet candidate reported at ~78.9 days from ESPRESSO radial velocities; re-analysis (Cadieux et al., 2024) notes the signal may reflect stellar activity.',
+        discovery: '2020 · Lillo-Box et al.',
+        notable: 'Disputed / unconfirmed candidate; radius is illustrative only',
+        sizeAnalogy: 'Illustrative radius ~2× Earth (non-transiting minimum mass ~4.8 M⊕)',
+        funFact: 'Because it does not transit its star, its true physical radius has never been measured.',
+        uncertaintyNote: 'Candidate remains disputed; Cadieux et al. (2024) attribute the ~79-day signal to possible stellar activity.',
+      },
+      'hd-110067b': {
+        name: 'HD 110067 b',
+        shortName: '67b',
+        classification: 'Hot Sub-Neptune',
+        summary:
+          'Innermost member of the HD 110067 resonant sextuplet, completing 3 orbits for every 2 completed by planet c.',
+        discovery: '2023 · Luque et al.',
+        notable: 'First link in the 3:2–3:2–3:2–4:3–4:3 resonance chain',
+        sizeAnalogy: 'About 2.2× Earth’s diameter',
+        funFact: 'Completes six full orbits for every single orbit of outermost planet g.',
+      },
+      'hd-110067c': {
+        name: 'HD 110067 c',
+        shortName: '67c',
+        classification: 'Hot Sub-Neptune',
+        summary:
+          'Low-density sub-Neptune in 3:2 resonance with both b and d; Luque et al. (2023) report a 3σ upper mass limit of < 6.3 M⊕.',
+        discovery: '2023 · Luque et al.',
+        notable: '3σ upper mass limit < 6.3 M⊕ (volatile-rich envelope)',
+        sizeAnalogy: 'About 2.4× Earth’s diameter',
+        funFact: 'Even its upper mass bound implies a substantial volatile envelope over a rocky core.',
+        uncertaintyNote: 'Mass value reflects the published 3σ upper limit (< 6.3 M⊕), not a tight RV detection.',
+      },
+      'hd-110067d': {
+        name: 'HD 110067 d',
+        shortName: '67d',
+        classification: 'Warm Sub-Neptune',
+        summary:
+          'Largest planet in the HD 110067 chain at 2.85 Earth radii, with a radial-velocity-constrained mass of 8.52 M⊕.',
+        discovery: '2023 · Luque et al.',
+        notable: 'Largest radius and directly constrained mass in the system',
+        sizeAnalogy: 'Nearly 2.9× Earth’s diameter',
+        funFact: 'Every three orbits of planet d align dynamically with two orbits of planet e.',
+      },
+      'hd-110067e': {
+        name: 'HD 110067 e',
+        shortName: '67e',
+        classification: 'Warm Sub-Neptune',
+        summary:
+          'Smallest planet in the resonant sextuplet; its orbital period was predicted dynamically from the resonance chain and verified with CHEOPS and TESS.',
+        discovery: '2023 · Luque et al.',
+        notable: 'Period predicted before transit confirmation (3σ mass < 3.9 M⊕)',
+        sizeAnalogy: 'Nearly twice Earth’s diameter (1.94×)',
+        funFact: 'Astronomers used orbital resonance math to forecast when planet e would cross its star.',
+        uncertaintyNote: 'Mass value reflects the published 3σ upper limit (< 3.9 M⊕).',
+      },
+      'hd-110067f': {
+        name: 'HD 110067 f',
+        shortName: '67f',
+        classification: 'Warm Sub-Neptune',
+        summary:
+          'Unusually puffy sub-Neptune in 4:3 resonance with both e and g, strongly suggesting a substantial hydrogen-helium atmosphere.',
+        discovery: '2023 · Luque et al.',
+        notable: 'Very low density (~1.6 g/cm³) from RV mass 5.04 M⊕',
+        sizeAnalogy: 'About 2.6× Earth’s diameter',
+        funFact: 'Its low bulk density makes it a high-priority target for JWST transmission spectra.',
+      },
+      'hd-110067g': {
+        name: 'HD 110067 g',
+        shortName: '67g',
+        classification: 'Warm Sub-Neptune',
+        summary:
+          'Outermost known planet of the resonant sextuplet, completing 3 orbits for every 4 orbits of planet f.',
+        discovery: '2023 · Luque et al.',
+        notable: 'Completes the rare 6-to-1 outer-to-inner orbital rhythm',
+        sizeAnalogy: 'About 2.6× Earth’s diameter',
+        funFact: 'Its 54.8-day period was confirmed from a follow-up CHEOPS transit predicted by resonance.',
+        uncertaintyNote: 'Mass value reflects the published 3σ upper limit (< 8.4 M⊕).',
+      },
     },
     moons: {
       moon: { name: 'Moon' },
@@ -886,8 +1068,10 @@ export const en: TranslationDictionary = {
       jwst: 'Infrared space observatory probing atmospheric emission on TRAPPIST-1 worlds.',
       spitzer: 'Infrared telescope that confirmed TRAPPIST-1’s seven-planet resonant architecture.',
       kepler: 'Transit survey telescope that discovered Kepler-186f and thousands of exoplanets.',
-      'vlt-espresso': 'Ultra-stable spectrograph that discovered Proxima d and refined Proxima b.',
+      'vlt-espresso': 'Ultra-stable spectrograph that discovered Proxima d and refined Proxima b and LHS 1140.',
       hubble: 'Provided optical/astrometric observations investigating the candidate Proxima c.',
+      tess: 'All-sky transit survey satellite that discovered HD 110067 and refined LHS 1140 transit timings.',
+      cheops: 'ESA precision transit photometer that locked down HD 110067’s six-planet resonant chain.',
     },
   },
 };

@@ -8,7 +8,11 @@ import {
 import { useDialogFocusTrap } from '../../hooks/useDialogFocusTrap';
 import { useI18n } from '../../i18n';
 import { useTelemetrySnapshot } from '../../state/telemetryStore';
-import type { StarSystemDefinition } from '../../types/orrery';
+import type {
+  CameraPreset,
+  DistanceScaleMode,
+  StarSystemDefinition,
+} from '../../types/orrery';
 
 interface MiniChallengeProps {
   open: boolean;
@@ -17,6 +21,8 @@ interface MiniChallengeProps {
   selectedBodyId: string | null;
   openedTrueScale: boolean;
   openedCompareCrossSystem: boolean;
+  scaleMode: DistanceScaleMode;
+  cameraPreset: CameraPreset;
   completedIds: ChallengeId[];
   onComplete: (ids: ChallengeId[]) => void;
   onReset: () => void;
@@ -31,6 +37,8 @@ export function MiniChallenge({
   selectedBodyId,
   openedTrueScale,
   openedCompareCrossSystem,
+  scaleMode,
+  cameraPreset,
   completedIds,
   onComplete,
   onReset,
@@ -57,6 +65,8 @@ export function MiniChallenge({
       telemetry,
       openedTrueScale,
       openedCompareCrossSystem,
+      scaleMode,
+      cameraPreset,
     };
     const newlyCompleted: ChallengeId[] = [];
     for (const ch of CHALLENGES) {
@@ -74,6 +84,8 @@ export function MiniChallenge({
     telemetry,
     openedTrueScale,
     openedCompareCrossSystem,
+    scaleMode,
+    cameraPreset,
     completedIds,
     onComplete,
     systems,

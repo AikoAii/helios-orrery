@@ -1,4 +1,9 @@
-import type { LiveTelemetrySnapshot, StarSystemDefinition } from '../types/orrery';
+import type {
+  CameraPreset,
+  DistanceScaleMode,
+  LiveTelemetrySnapshot,
+  StarSystemDefinition,
+} from '../types/orrery';
 import { computeHzMembership } from '../utils/eduLogic';
 
 export type ChallengeId =
@@ -9,7 +14,10 @@ export type ChallengeId =
   | 'proxima-candidate-rings'
   | 'jupiter-icy-moon'
   | 'use-true-scale'
-  | 'use-compare-mode';
+  | 'use-compare-mode'
+  | 'use-log-au'
+  | 'hd110067-resonant-transit'
+  | 'lhs1140-water-world';
 
 export interface ChallengeDefinition {
   id: ChallengeId;
@@ -27,6 +35,9 @@ export const CHALLENGES: ChallengeDefinition[] = [
   { id: 'jupiter-icy-moon', category: 'orbital', quickSystemId: 'solar-system' },
   { id: 'use-true-scale', category: 'scale' },
   { id: 'use-compare-mode', category: 'scale' },
+  { id: 'use-log-au', category: 'scale' },
+  { id: 'hd110067-resonant-transit', category: 'orbital', quickSystemId: 'hd-110067' },
+  { id: 'lhs1140-water-world', category: 'habitability', quickSystemId: 'lhs-1140' },
 ];
 
 export interface ChallengeContext {
@@ -35,6 +46,8 @@ export interface ChallengeContext {
   telemetry: LiveTelemetrySnapshot;
   openedTrueScale: boolean;
   openedCompareCrossSystem: boolean;
+  scaleMode: DistanceScaleMode;
+  cameraPreset: CameraPreset;
 }
 
 /**
@@ -48,6 +61,8 @@ export function getValidSolutionsForChallenge(
   const trappist = systems.find((s) => s.id === 'trappist-1');
   const proxima = systems.find((s) => s.id === 'proxima-centauri');
   const solar = systems.find((s) => s.id === 'solar-system');
+  const hd110067 = systems.find((s) => s.id === 'hd-110067');
+  const lhs1140 = systems.find((s) => s.id === 'lhs-1140');
 
   switch (id) {
     case 'mercury-perihelion':
@@ -84,6 +99,22 @@ export function getValidSolutionsForChallenge(
       return ['true-scale-trappist'];
     case 'use-compare-mode':
       return ['compare-cross-system'];
+    case 'use-log-au':
+      return ['log-au'];
+    case 'hd110067-resonant-transit':
+      if (!hd110067) return [];
+      return hd110067.planets
+        .filter((p) => p.detectionMethod === 'transit')
+        .map((p) => p.id);
+    case 'lhs1140-water-world':
+      if (!lhs1140) return [];
+      return lhs1140.planets
+        .filter(
+          (p) =>
+            p.status === 'confirmed' &&
+            computeHzMembership(lhs1140, p.orbit.semiMajorAxisAU).inConservative,
+        )
+        .map((p) => p.id);
   }
 }
 
@@ -105,10 +136,20 @@ export function evaluateChallenge(
     case 'proxima-confirmed-espresso':
     case 'proxima-candidate-rings':
     case 'jupiter-icy-moon':
+    case 'lhs1140-water-world':
       return ctx.selectedBodyId !== null && valid.includes(ctx.selectedBodyId);
+    case 'hd110067-resonant-transit':
+      return (
+        ctx.systemId === 'hd-110067' &&
+        ctx.cameraPreset === 'side' &&
+        ctx.selectedBodyId !== null &&
+        valid.includes(ctx.selectedBodyId)
+      );
     case 'use-true-scale':
       return ctx.openedTrueScale;
     case 'use-compare-mode':
       return ctx.openedCompareCrossSystem;
+    case 'use-log-au':
+      return ctx.scaleMode === 'log-au';
   }
 }

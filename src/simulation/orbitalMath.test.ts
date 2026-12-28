@@ -394,11 +394,11 @@ test('computeTransitGeometry detects transit, occultation, node crossing, and of
   assert.ok(miss.impactParameter > 1);
 });
 
-test('mission timeline solver covers all 17 unique catalog missions with accurate phase transitions', () => {
+test('mission timeline solver covers all 19 unique catalog missions with accurate phase transitions', () => {
   const uniqueIds = new Set(
     STAR_SYSTEMS.flatMap((s) => s.planets.flatMap((p) => p.missions.map((m) => m.id))),
   );
-  assert.equal(uniqueIds.size, 17);
+  assert.equal(uniqueIds.size, 19);
   for (const id of uniqueIds) {
     assert.ok(id in MISSION_TIMELINES, `Missing timeline entry for mission ${id}`);
   }

@@ -1,17 +1,31 @@
 import type { TranslationDictionary } from '../i18n/types';
-import type { StarSystemDefinition } from '../types/orrery';
+import type {
+  HabitabilityStatus,
+  PlanetKind,
+  StarSystemDefinition,
+  VerificationStatus,
+} from '../types/orrery';
 
-export type SearchItemKind = 'system' | 'star' | 'planet' | 'moon';
+export type SearchItemKind = 'system' | 'star' | 'planet' | 'moon' | 'mission';
+
+export type SearchFilterCategory = 'all' | 'rocky' | 'giant' | 'hz' | 'candidate' | 'mission';
+
+const ROCKY_PLANET_KINDS = new Set<PlanetKind>(['terrestrial', 'volcanic', 'arid', 'ocean', 'ice']);
+const GIANT_PLANET_KINDS = new Set<PlanetKind>(['gas-giant', 'ice-giant', 'sub-neptune']);
+const HZ_STATUSES = new Set<HabitabilityStatus>(['habitable', 'inner-edge', 'outer-edge']);
 
 export interface SearchCatalogItem {
   id: string;
   kind: SearchItemKind;
   systemId: string;
-  targetBodyId: string | null; // null = system overview; moon focuses its parent planet
+  targetBodyId: string | null; // null = system overview; moon/mission focuses a relevant planet
   title: string;
   subtitle: string;
   keywords: string;
   swatchColor?: string;
+  planetKind?: PlanetKind;
+  habitability?: HabitabilityStatus;
+  status?: VerificationStatus;
 }
 
 export function buildSearchCatalog(
@@ -19,6 +33,19 @@ export function buildSearchCatalog(
   t: TranslationDictionary,
 ): SearchCatalogItem[] {
   const items: SearchCatalogItem[] = [];
+  const missionsById = new Map<
+    string,
+    {
+      id: string;
+      name: string;
+      agency: string;
+      year: string;
+      systemId: string;
+      targetBodyId: string;
+      keywords: Set<string>;
+      swatchColor: string;
+    }
+  >();
 
   for (const sys of systems) {
     const sysText = t.catalog.systems[sys.id];
@@ -74,10 +101,14 @@ export function buildSearchCatalog(
           sysShort,
           planet.habitability,
           planet.status,
+          planet.kind,
         ]
           .join(' ')
           .toLowerCase(),
         swatchColor: planet.palette.primary,
+        planetKind: planet.kind,
+        habitability: planet.habitability,
+        status: planet.status,
       });
 
       for (const moon of planet.moons) {
@@ -93,7 +124,52 @@ export function buildSearchCatalog(
           swatchColor: moon.color,
         });
       }
+
+      for (const mission of planet.missions) {
+        const existing = missionsById.get(mission.id);
+        if (existing) {
+          existing.keywords.add(planet.name);
+          existing.keywords.add(pName);
+          existing.keywords.add(sysName);
+          existing.keywords.add(sysShort);
+        } else {
+          const localizedDesc = t.catalog.missions[mission.id] ?? '';
+          missionsById.set(mission.id, {
+            id: mission.id,
+            name: mission.name,
+            agency: mission.agency,
+            year: mission.year,
+            systemId: sys.id,
+            targetBodyId: planet.id,
+            keywords: new Set([
+              mission.id,
+              mission.name,
+              mission.agency,
+              mission.year,
+              localizedDesc,
+              planet.name,
+              pName,
+              sysName,
+              sysShort,
+            ]),
+            swatchColor: '#e2b866',
+          });
+        }
+      }
     }
+  }
+
+  for (const m of missionsById.values()) {
+    items.push({
+      id: `mission:${m.id}`,
+      kind: 'mission',
+      systemId: m.systemId,
+      targetBodyId: m.targetBodyId,
+      title: m.name,
+      subtitle: `${m.agency} · ${m.year}`,
+      keywords: Array.from(m.keywords).join(' ').toLowerCase(),
+      swatchColor: m.swatchColor,
+    });
   }
 
   return items;
@@ -104,20 +180,47 @@ const KIND_ORDER: Record<SearchItemKind, number> = {
   star: 1,
   planet: 2,
   moon: 3,
+  mission: 4,
 };
+
+export function matchesSearchCategory(
+  item: SearchCatalogItem,
+  category: SearchFilterCategory,
+): boolean {
+  switch (category) {
+    case 'all':
+      return true;
+    case 'rocky':
+      return item.kind === 'planet' && item.planetKind !== undefined && ROCKY_PLANET_KINDS.has(item.planetKind);
+    case 'giant':
+      return item.kind === 'planet' && item.planetKind !== undefined && GIANT_PLANET_KINDS.has(item.planetKind);
+    case 'hz':
+      return item.kind === 'planet' && item.habitability !== undefined && HZ_STATUSES.has(item.habitability);
+    case 'candidate':
+      return item.kind === 'planet' && item.status === 'candidate';
+    case 'mission':
+      return item.kind === 'mission';
+  }
+}
 
 export function filterSearchCatalog(
   items: SearchCatalogItem[],
   query: string,
   limit = 16,
+  category: SearchFilterCategory = 'all',
 ): SearchCatalogItem[] {
+  const categoryItems =
+    category === 'all' ? items : items.filter((item) => matchesSearchCategory(item, category));
   const q = query.trim().toLowerCase();
   if (!q) {
-    return items.filter((item) => item.kind !== 'moon').slice(0, limit);
+    if (category === 'all') {
+      return categoryItems.filter((item) => item.kind !== 'moon').slice(0, limit);
+    }
+    return categoryItems.slice(0, limit);
   }
 
   const scored: Array<{ item: SearchCatalogItem; score: number }> = [];
-  for (const item of items) {
+  for (const item of categoryItems) {
     const titleLower = item.title.toLowerCase();
     let score = -1;
     if (titleLower === q) {

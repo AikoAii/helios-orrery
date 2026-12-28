@@ -98,6 +98,16 @@ export interface TranslationDictionary {
       star: string;
       planet: string;
       moon: string;
+      mission: string;
+    };
+    filters: {
+      ariaLabel: string;
+      all: string;
+      rocky: string;
+      giant: string;
+      hz: string;
+      candidate: string;
+      mission: string;
     };
   };
   share: {
@@ -189,7 +199,7 @@ export interface TranslationDictionary {
       next: string;
       finish: string;
       tours: Record<
-        'grand-tour' | 'habitable-hunt' | 'trappist-compact',
+        'grand-tour' | 'habitable-hunt' | 'trappist-compact' | 'resonant-missions',
         { title: string; desc: string }
       >;
       steps: Record<string, { title: string; body: string }>;

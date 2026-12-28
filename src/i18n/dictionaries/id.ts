@@ -59,6 +59,16 @@ export const id: TranslationDictionary = {
       star: 'Bintang',
       planet: 'Planet',
       moon: 'Bulan',
+      mission: 'Misi',
+    },
+    filters: {
+      ariaLabel: 'Saring hasil pencarian berdasarkan kategori',
+      all: 'Semua',
+      rocky: 'Berbatu',
+      giant: 'Raksasa / Sub-N',
+      hz: 'HZ',
+      candidate: 'Kandidat',
+      mission: 'Misi',
     },
   },
   share: {
@@ -88,7 +98,7 @@ export const id: TranslationDictionary = {
       navTitle: 'Mode Bandingkan',
       navDesc: 'Bandingkan ukuran, gravitasi, atmosfer & HZ.',
       title: 'Bandingkan Benda Langit',
-      subtitle: 'Pilih 2 bintang, planet, atau bulan utama lintas 4 sistem.',
+      subtitle: 'Pilih 2 bintang, planet, atau bulan utama lintas 6 sistem.',
       worldA: 'Objek A',
       worldB: 'Objek B',
       weightInputLabel: 'Berat Bumi (kg)',
@@ -145,7 +155,7 @@ export const id: TranslationDictionary = {
     },
     tour: {
       navTitle: 'Tur Terpandu',
-      navDesc: '3 tur kurasi dwibahasa dengan transisi kamera mulus.',
+      navDesc: '4 tur kurasi dwibahasa dengan transisi kamera mulus.',
       title: 'Tur Terpandu',
       pickPrompt: 'Pilih tur singkat untuk menjelajahi dunia pilihan:',
       allTours: 'Semua tur',
@@ -165,6 +175,10 @@ export const id: TranslationDictionary = {
         'trappist-compact': {
           title: 'Sistem Kompak TRAPPIST-1',
           desc: 'Tujuh planet seukuran Bumi beserta catatan JWST 1b, 1c, dan 1d.',
+        },
+        'resonant-missions': {
+          title: 'Resonansi, Skala & Transit',
+          desc: 'Jelajahi skala Log-AU, sudut transit tepi, rantai HD 110067 (TESS/CHEOPS), dan LHS 1140.',
         },
       },
       steps: {
@@ -240,14 +254,38 @@ export const id: TranslationDictionary = {
           title: 'TRAPPIST-1h',
           body: 'Planet terluar di 0,0619 AU — tetap jauh lebih dekat ke bintangnya dibanding Merkurius ke Matahari.',
         },
+        'rm-hd-overview': {
+          title: 'HD 110067 dalam Skala Log-AU',
+          body: 'Aktifkan skala Log-AU dan sudut polar untuk melihat enam sub-Neptunus dalam rantai resonansi 3:2, 3:2, 3:2, 4:3, 4:3.',
+        },
+        'rm-hd-b': {
+          title: 'Geometri Transit Tepi',
+          body: 'Sudut pandang samping mendekati bidang orbit nyaris datar yang memungkinkan TESS dan CHEOPS mendeteksi keenam planet lewat transit.',
+        },
+        'rm-hd-g': {
+          title: 'Penutup Rantai HD 110067 g',
+          body: 'Menuntaskan 3 orbit tiap 4 orbit planet f (dan 1 tiap 6 orbit planet b). Massanya berupa batas atas 3σ (< 8,4 M⊕).',
+        },
+        'rm-lhs-b': {
+          title: 'LHS 1140 b — Dunia Samudra Sejuk',
+          body: 'Tepat di dalam HZ konservatif. Spektrum transmisi JWST menyingkirkan selubung H₂ tebal dan mendukung atmosfer kaya nitrogen/air.',
+        },
+        'rm-lhs-d': {
+          title: 'LHS 1140 d — Kandidat Diperdebatkan',
+          body: 'Dilaporkan dari kecepatan radial ESPRESSO (~79 hari), tetapi analisis ulang menilai sinyalnya berpotensi berasal dari aktivitas bintang.',
+        },
+        'rm-sol-mars': {
+          title: 'Bandingkan dengan Sol (Log-AU)',
+          body: 'Pada mode Log-AU di Tata Surya kita, orbit berbatu dalam tampak jelas berdampingan dengan raksasa gas dan es luar.',
+        },
       },
     },
     challenges: {
       navTitle: 'Mini-Challenge',
-      navDesc: '8 misi eksplorasi langsung tervalidasi data aktual.',
+      navDesc: '11 misi eksplorasi langsung tervalidasi data aktual.',
       title: 'Tantangan Eksplorasi',
       resetAria: 'Reset progres tantangan',
-      allDone: 'Seluruh 8 tantangan selesai! Penjelajahan astronomi yang mantap.',
+      allDone: 'Seluruh 11 tantangan selesai! Penjelajahan astronomi yang mantap.',
       showHint: 'Lihat petunjuk',
       hideHint: 'Tutup petunjuk',
       goToSystem: 'Pindah sistem',
@@ -291,6 +329,21 @@ export const id: TranslationDictionary = {
           title: '8. Perbandingan Lintas Sistem',
           prompt: 'Buka Mode Bandingkan untuk membandingkan 2 objek dari sistem berbeda.',
           hint: 'Buka Edukasi → Mode Bandingkan (default Bumi vs TRAPPIST-1e langsung cocok!).',
+        },
+        'use-log-au': {
+          title: '9. Aktifkan Skala Log-AU',
+          prompt: 'Ubah mode jarak pada dock bawah dari Terkompresi menjadi Log-AU.',
+          hint: 'Gunakan sakelar Skala di dock bawah lalu pilih Log-AU.',
+        },
+        'hd110067-resonant-transit': {
+          title: '10. Rantai Resonansi Tampak Samping',
+          prompt: 'Di HD 110067, ubah kamera ke sudut Samping dan fokus ke salah satu planet transit.',
+          hint: 'Pindah ke HD 110067, pilih kamera Samping, lalu klik HD 110067 b–g.',
+        },
+        'lhs1140-water-world': {
+          title: '11. Dunia Samudra LHS 1140',
+          prompt: 'Temukan planet terkonfirmasi LHS 1140 di dalam HZ Konservatif Kopparapu.',
+          hint: 'Pindah ke LHS 1140 lalu periksa LHS 1140 b di dalam pita hijau.',
         },
       },
     },
@@ -570,6 +623,22 @@ export const id: TranslationDictionary = {
         description:
           'Bintang terdekat dari Tata Surya kita, menaungi sub-Bumi terkonfirmasi Proxima d, dunia berbatu beriklim sedang Proxima b, dan kandidat yang masih diperdebatkan Proxima c.',
       },
+      'lhs-1140': {
+        name: 'Sistem LHS 1140',
+        shortName: 'LHS 1140',
+        constellation: 'Cetus',
+        distanceLabel: '48,8 tc',
+        description:
+          'Katai merah M4.5V yang tenang dengan dunia berbatu dalam LHS 1140 c, super-Bumi samudra sejuk LHS 1140 b, dan kandidat yang diperdebatkan LHS 1140 d.',
+      },
+      'hd-110067': {
+        name: 'Sistem HD 110067',
+        shortName: 'HD 110067',
+        constellation: 'Coma Berenices',
+        distanceLabel: '105,1 tc',
+        description:
+          'Bintang terang K0V dengan enam sub-Neptunus transit dalam rantai resonansi orbit 3:2, 3:2, 3:2, 4:3, 4:3 yang diamati TESS dan CHEOPS.',
+      },
     },
     stars: {
       sol: {
@@ -591,6 +660,16 @@ export const id: TranslationDictionary = {
         name: 'Proxima Centauri',
         summary:
           'Katai merah aktif suar berjarak 4,25 tahun cahaya yang terikat secara gravitasi dengan pasangan bintang ganda Alpha Centauri A dan B.',
+      },
+      'lhs-1140-star': {
+        name: 'LHS 1140',
+        summary:
+          'Katai merah M4.5V tenang yang berotasi lambat 48,8 tahun cahaya di Cetus, ideal untuk spektroskopi atmosfer JWST pada planet transitnya.',
+      },
+      'hd-110067-star': {
+        name: 'HD 110067',
+        summary:
+          'Bintang deret utama K0V kuning-jingga terang berjarak 105,1 tahun cahaya yang rantai resonansi enam planetnya bertahan utuh miliaran tahun.',
       },
     },
     planets: {
@@ -859,6 +938,109 @@ export const id: TranslationDictionary = {
         ringComposition: 'Dugaan sistem cincin debu/es yang luas dari pencitraan langsung yang masih diperdebatkan',
         uncertaintyNote: 'Kandidat masih diperdebatkan; studi lanjutan meragukan apakah sinyal kecepatan radialnya benar-benar planet.',
       },
+      'lhs-1140c': {
+        name: 'LHS 1140 c',
+        shortName: '1140c',
+        classification: 'Super-Bumi Berbatu Panas',
+        summary:
+          'Super-Bumi berbatu padat di dalam tepi dalam zona layak huni dengan orbit 3,78 hari, terbatasi presisi oleh data transit dan kecepatan radial ESPRESSO.',
+        discovery: '2019 · Ment dkk.',
+        notable: 'Kepadatan curah mengarah pada interior berbatu mirip Bumi',
+        sizeAnalogy: 'Sekitar 27% lebih lebar daripada Bumi (1,27× diameter Bumi)',
+        funFact: 'Satu tahunnya kurang dari 4 hari Bumi dengan iradiasi bintang yang sangat kuat.',
+      },
+      'lhs-1140b': {
+        name: 'LHS 1140 b',
+        shortName: '1140b',
+        classification: 'Dunia Samudra Beriklim Sedang',
+        summary:
+          'Super-Bumi sejuk tepat di dalam HZ konservatif LHS 1140. Spektrum transmisi JWST menyingkirkan selubung kaya H₂ tebal dan mendukung atmosfer kaya nitrogen/air atau dunia samudra/es.',
+        discovery: '2017 · Dittmann dkk.',
+        notable: 'Target utama JWST untuk atmosfer sejuk bermassa molekul rata-rata tinggi',
+        sizeAnalogy: 'Sekitar 73% lebih lebar daripada Bumi (1,73× diameter Bumi)',
+        funFact: 'Kepadatannya yang lebih rendah dari batuan murni mengisyaratkan kemungkinan 10–20% massa air/es.',
+      },
+      'lhs-1140d': {
+        name: 'LHS 1140 d',
+        shortName: '1140d',
+        classification: 'Kandidat Super-Bumi Luar',
+        summary:
+          'Kandidat planet luar tak-transit pada periode ~78,9 hari dari kecepatan radial ESPRESSO; analisis ulang (Cadieux dkk., 2024) mencatat sinyalnya mungkin dipicu aktivitas bintang.',
+        discovery: '2020 · Lillo-Box dkk.',
+        notable: 'Kandidat belum terkonfirmasi / diperdebatkan; radius hanya ilustratif',
+        sizeAnalogy: 'Radius ilustratif ~2× Bumi (massa minimum tak-transit ~4,8 M⊕)',
+        funFact: 'Karena tidak melintasi bintangnya, radius fisik sebenarnya belum pernah terukur.',
+        uncertaintyNote: 'Kandidat masih diperdebatkan; Cadieux dkk. (2024) mengaitkan sinyal ~79 hari dengan potensi aktivitas bintang.',
+      },
+      'hd-110067b': {
+        name: 'HD 110067 b',
+        shortName: '67b',
+        classification: 'Sub-Neptunus Panas',
+        summary:
+          'Anggota terdalam dari enam planet resonan HD 110067, menyelesaikan 3 orbit untuk setiap 2 orbit planet c.',
+        discovery: '2023 · Luque dkk.',
+        notable: 'Tautan pertama dalam rantai resonansi 3:2–3:2–3:2–4:3–4:3',
+        sizeAnalogy: 'Sekitar 2,2× diameter Bumi',
+        funFact: 'Menuntaskan enam orbit penuh setiap kali planet terluar g menyelesaikan satu orbit.',
+      },
+      'hd-110067c': {
+        name: 'HD 110067 c',
+        shortName: '67c',
+        classification: 'Sub-Neptunus Panas',
+        summary:
+          'Sub-Neptunus berdensitas rendah dalam resonansi 3:2 dengan b dan d; Luque dkk. (2023) melaporkan batas atas massa 3σ < 6,3 M⊕.',
+        discovery: '2023 · Luque dkk.',
+        notable: 'Batas atas massa 3σ < 6,3 M⊕ (selubung kaya volatil)',
+        sizeAnalogy: 'Sekitar 2,4× diameter Bumi',
+        funFact: 'Bahkan batas atas massanya tetap menyiratkan selubung volatil tebal di atas inti batuan.',
+        uncertaintyNote: 'Nilai massa mencerminkan batas atas 3σ terpublikasi (< 6,3 M⊕), bukan deteksi RV ketat.',
+      },
+      'hd-110067d': {
+        name: 'HD 110067 d',
+        shortName: '67d',
+        classification: 'Sub-Neptunus Hangat',
+        summary:
+          'Planet terbesar dalam rantai HD 110067 dengan radius 2,85 Bumi dan massa terkendala kecepatan radial 8,52 M⊕.',
+        discovery: '2023 · Luque dkk.',
+        notable: 'Radius terbesar dan massa terukur langsung di sistem ini',
+        sizeAnalogy: 'Hampir 2,9× diameter Bumi',
+        funFact: 'Setiap tiga orbit planet d selaras secara dinamis dengan dua orbit planet e.',
+      },
+      'hd-110067e': {
+        name: 'HD 110067 e',
+        shortName: '67e',
+        classification: 'Sub-Neptunus Hangat',
+        summary:
+          'Planet terkecil dalam sextuplet resonansi; periode orbitnya diprediksi dari matematika resonansi sebelum terverifikasi CHEOPS dan TESS.',
+        discovery: '2023 · Luque dkk.',
+        notable: 'Periode diprediksi sebelum konfirmasi transit (batas 3σ < 3,9 M⊕)',
+        sizeAnalogy: 'Hampir dua kali diameter Bumi (1,94×)',
+        funFact: 'Astronom menggunakan rasio resonansi untuk meramalkan kapan planet e akan melintasi bintangnya.',
+        uncertaintyNote: 'Nilai massa mencerminkan batas atas 3σ terpublikasi (< 3,9 M⊕).',
+      },
+      'hd-110067f': {
+        name: 'HD 110067 f',
+        shortName: '67f',
+        classification: 'Sub-Neptunus Hangat',
+        summary:
+          'Sub-Neptunus berdensitas sangat rendah dalam resonansi 4:3 dengan e dan g, menguatkan dugaan atmosfer hidrogen-helium tebal.',
+        discovery: '2023 · Luque dkk.',
+        notable: 'Kepadatan sangat rendah (~1,6 g/cm³) dari massa RV 5,04 M⊕',
+        sizeAnalogy: 'Sekitar 2,6× diameter Bumi',
+        funFact: 'Kepadatannya yang rendah menjadikannya target prioritas spektroskopi transmisi JWST.',
+      },
+      'hd-110067g': {
+        name: 'HD 110067 g',
+        shortName: '67g',
+        classification: 'Sub-Neptunus Hangat',
+        summary:
+          'Planet terluar yang diketahui di sextuplet resonansi, menyelesaikan 3 orbit untuk setiap 4 orbit planet f.',
+        discovery: '2023 · Luque dkk.',
+        notable: 'Menutup ritme orbit langka 6-banding-1 dari dalam ke luar',
+        sizeAnalogy: 'Sekitar 2,6× diameter Bumi',
+        funFact: 'Periode 54,8 harinya terkonfirmasi dari pengamatan lanjutan CHEOPS sesuai prediksi resonansi.',
+        uncertaintyNote: 'Nilai massa mencerminkan batas atas 3σ terpublikasi (< 8,4 M⊕).',
+      },
     },
     moons: {
       moon: { name: 'Bulan' },
@@ -886,8 +1068,10 @@ export const id: TranslationDictionary = {
       jwst: 'Observatorium inframerah luar angkasa yang menyelidiki emisi atmosfer planet TRAPPIST-1.',
       spitzer: 'Teleskop inframerah yang mengonfirmasi arsitektur resonansi tujuh planet TRAPPIST-1.',
       kepler: 'Teleskop survei transit yang menemukan Kepler-186f dan ribuan eksoplanet lainnya.',
-      'vlt-espresso': 'Spektrograf ultra-stabil yang menemukan Proxima d dan memperhalus parameter Proxima b.',
+      'vlt-espresso': 'Spektrograf ultra-stabil yang menemukan Proxima d serta memperhalus parameter Proxima b dan LHS 1140.',
       hubble: 'Memberikan pengamatan optik/astrometri untuk menyelidiki kandidat Proxima c.',
+      tess: 'Satelit survei transit seluruh langit yang menemukan HD 110067 dan memperhalus jadwal transit LHS 1140.',
+      cheops: 'Fotometer transit presisi ESA yang mengunci rantai resonansi enam planet HD 110067.',
     },
   },
 };
