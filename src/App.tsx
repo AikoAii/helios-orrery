@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Search, Volume2, VolumeX, X } from 'lucide-react';
 import { AudioEngine } from './audio/AudioEngine';
 import {
@@ -14,14 +14,13 @@ import { LabelOverlay } from './components/LabelOverlay';
 import { SettingsPopover } from './components/SettingsPopover';
 import { ShareMenu } from './components/ShareMenu';
 import { TelemetryCard } from './components/TelemetryCard';
-import { CompareModal } from './components/edu/CompareModal';
-import { GuidedTour } from './components/edu/GuidedTour';
 import { LearnMenu } from './components/edu/LearnMenu';
-import { MiniChallenge } from './components/edu/MiniChallenge';
-import { TrueScaleOverlay } from './components/edu/TrueScaleOverlay';
 import { CHALLENGES, type ChallengeId } from './data/challenges';
 import { getStarSystemById, STAR_SYSTEMS } from './data/starSystems';
-import type { GuidedTourDefinition, TourStep } from './data/tours';
+import type { TourStep } from './data/tours';
+import { useEduOverlays } from './hooks/useEduOverlays';
+import { useOrreryShortcuts } from './hooks/useOrreryShortcuts';
+import { useUrlStateSync } from './hooks/useUrlStateSync';
 import { useI18n } from './i18n';
 import {
   computeLiveEpochDays,
@@ -37,7 +36,20 @@ import type { QualityPreference, QualityTier } from './three/qualityPresets';
 import type { HabitableZoneMode } from './types/orrery';
 import type { Rect } from './utils/labelLayout';
 import type { SearchCatalogItem } from './utils/searchCatalog';
-import { parseUrlState, serializeUrlState } from './utils/urlState';
+import { parseUrlState } from './utils/urlState';
+
+const CompareModal = lazy(() =>
+  import('./components/edu/CompareModal').then((m) => ({ default: m.CompareModal })),
+);
+const TrueScaleOverlay = lazy(() =>
+  import('./components/edu/TrueScaleOverlay').then((m) => ({ default: m.TrueScaleOverlay })),
+);
+const GuidedTour = lazy(() =>
+  import('./components/edu/GuidedTour').then((m) => ({ default: m.GuidedTour })),
+);
+const MiniChallenge = lazy(() =>
+  import('./components/edu/MiniChallenge').then((m) => ({ default: m.MiniChallenge })),
+);
 
 const INITIAL_URL_STATE =
   typeof window !== 'undefined'
@@ -156,13 +168,6 @@ export default function App() {
   const [hzMode, setHzMode] = useState<HabitableZoneMode>(INITIAL_URL_STATE.hzMode);
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [contextLost, setContextLost] = useState(false);
-  const [paletteOpen, setPaletteOpen] = useState(false);
-  const [compareOpen, setCompareOpen] = useState(false);
-  const [scaleOpen, setScaleOpen] = useState(false);
-  const [tourOpen, setTourOpen] = useState(false);
-  const [activeTourId, setActiveTourId] = useState<GuidedTourDefinition['id'] | null>(null);
-  const [tourStepIndex, setTourStepIndex] = useState(0);
-  const [challengesOpen, setChallengesOpen] = useState(false);
   const [completedChallenges, setCompletedChallenges] = useState<ChallengeId[]>(
     readInitialCompletedChallenges,
   );
@@ -179,9 +184,44 @@ export default function App() {
 
   const activeSystem = getStarSystemById(systemId);
 
+  const dismissHint = useCallback(() => {
+    setHintDismissed((prev) => {
+      if (prev) return prev;
+      try {
+        window.localStorage.setItem(HINT_DISMISSED_KEY, 'true');
+      } catch {
+        // Ignore storage errors in restricted contexts
+      }
+      return true;
+    });
+  }, []);
+
+  const overlays = useEduOverlays(dismissHint);
+  const {
+    paletteOpen,
+    setPaletteOpen,
+    compareOpen,
+    setCompareOpen,
+    scaleOpen,
+    setScaleOpen,
+    tourOpen,
+    setTourOpen,
+    activeTourId,
+    tourStepIndex,
+    challengesOpen,
+    setChallengesOpen,
+    openCompare,
+    openTrueScale,
+    openTour,
+    openChallenges,
+    selectTour,
+    changeTourStep,
+  } = overlays;
+
   // Store refs for keyboard shortcuts and share serialization so listeners stay stable
   const stateRef = useRef({
     activeSystem,
+    systemId: activeSystem.id,
     selectedBodyId,
     isPlaying,
     paletteOpen,
@@ -197,6 +237,7 @@ export default function App() {
   });
   stateRef.current = {
     activeSystem,
+    systemId: activeSystem.id,
     selectedBodyId,
     isPlaying,
     paletteOpen,
@@ -211,43 +252,7 @@ export default function App() {
     reduceMotion,
   };
 
-  const replaceUrlDiscrete = useCallback(
-    (overrides?: {
-      systemId?: string;
-      bodyId?: string | null;
-      epochDays?: number;
-      hzMode?: HabitableZoneMode;
-    }) => {
-      try {
-        const s = stateRef.current;
-        const query = serializeUrlState({
-          systemId: overrides?.systemId ?? s.activeSystem.id,
-          bodyId: overrides?.bodyId !== undefined ? overrides.bodyId : s.selectedBodyId,
-          lang: s.locale,
-          epochDays: overrides?.epochDays ?? engineRef.current?.getEpochDays() ?? 0,
-          hzMode: overrides?.hzMode ?? s.hzMode,
-          showOrbits: s.showOrbits,
-          showLabels: s.showLabels,
-        });
-        window.history.replaceState(null, '', `${window.location.pathname}${query}`);
-      } catch {
-        // Ignore history restrictions in sandboxed iframes
-      }
-    },
-    [],
-  );
-
-  const dismissHint = useCallback(() => {
-    setHintDismissed((prev) => {
-      if (prev) return prev;
-      try {
-        window.localStorage.setItem(HINT_DISMISSED_KEY, 'true');
-      } catch {
-        // Ignore storage errors in restricted contexts
-      }
-      return true;
-    });
-  }, []);
+  const { replaceUrlDiscrete, buildShareUrl } = useUrlStateSync(stateRef, engineRef);
 
   // Measure UI chrome rects once per layout change (never per animation frame)
   const syncSafeObstacles = useCallback(() => {
@@ -479,20 +484,8 @@ export default function App() {
   }, []);
 
   const handleCopyShareLink = useCallback(async (): Promise<boolean> => {
-    replaceUrlDiscrete();
-    const s = stateRef.current;
-    const query = serializeUrlState({
-      systemId: s.activeSystem.id,
-      bodyId: s.selectedBodyId,
-      lang: s.locale,
-      epochDays: engineRef.current?.getEpochDays() ?? 0,
-      hzMode: s.hzMode,
-      showOrbits: s.showOrbits,
-      showLabels: s.showLabels,
-    });
-    const fullUrl = `${window.location.origin}${window.location.pathname}${query}`;
-    return copyTextWithFallback(fullUrl);
-  }, [replaceUrlDiscrete]);
+    return copyTextWithFallback(buildShareUrl());
+  }, [buildShareUrl]);
 
   const handleCapturePng = useCallback(
     async (includeWatermark: boolean): Promise<boolean> => {
@@ -606,48 +599,6 @@ export default function App() {
     [replaceUrlDiscrete],
   );
 
-  const handleOpenCompare = useCallback(() => {
-    dismissHint();
-    setScaleOpen(false);
-    setCompareOpen(true);
-  }, [dismissHint]);
-
-  const handleOpenTrueScale = useCallback(() => {
-    dismissHint();
-    setCompareOpen(false);
-    setScaleOpen(true);
-  }, [dismissHint]);
-
-  const handleOpenTour = useCallback(() => {
-    dismissHint();
-    setChallengesOpen(false);
-    setCompareOpen(false);
-    setScaleOpen(false);
-    setTourOpen(true);
-  }, [dismissHint]);
-
-  const handleOpenChallenges = useCallback(() => {
-    dismissHint();
-    setTourOpen(false);
-    setCompareOpen(false);
-    setScaleOpen(false);
-    setChallengesOpen(true);
-  }, [dismissHint]);
-
-  const handleSelectTour = useCallback((tourId: GuidedTourDefinition['id']) => {
-    setActiveTourId(tourId);
-    setTourStepIndex(0);
-  }, []);
-
-  const handleTourStepChange = useCallback((nextIndex: number) => {
-    if (nextIndex < 0) {
-      setActiveTourId(null);
-      setTourStepIndex(0);
-      return;
-    }
-    setTourStepIndex(nextIndex);
-  }, []);
-
   const handleNavigateTourStep = useCallback(
     (step: TourStep) => {
       const engine = engineRef.current;
@@ -730,60 +681,30 @@ export default function App() {
     engineRef.current?.refreshLabelSizes();
   }, []);
 
-  // Keyboard shortcuts: / or Ctrl+K (search), Space (play/pause), H (dock), Esc (overview), Arrows (cycle)
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        dismissHint();
-        setPaletteOpen((prev) => !prev);
-        return;
-      }
-
-      const target = e.target as HTMLElement | null;
-      const isInput =
-        target &&
-        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT');
-      if (isInput) return;
-
-      if (e.key === '/') {
-        if (stateRef.current.compareOpen || stateRef.current.scaleOpen) return;
-        e.preventDefault();
-        dismissHint();
-        setPaletteOpen(true);
-        return;
-      }
-
-      if (
-        stateRef.current.paletteOpen ||
-        stateRef.current.compareOpen ||
-        stateRef.current.scaleOpen
-      ) {
-        return;
-      }
-
-      if (e.code === 'Space') {
-        e.preventDefault();
-        handleTogglePlay();
-      } else if (e.key === 'h' || e.key === 'H') {
-        setDockCollapsed((prev) => !prev);
-      } else if (e.key === 'Escape') {
-        if (stateRef.current.tourOpen) {
-          setTourOpen(false);
-        } else if (stateRef.current.challengesOpen) {
-          setChallengesOpen(false);
-        } else {
-          handleFocusBody(null);
-        }
-      } else if (e.key === 'ArrowRight') {
-        handleCycleBody(1);
-      } else if (e.key === 'ArrowLeft') {
-        handleCycleBody(-1);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [dismissHint, handleCycleBody, handleFocusBody, handleTogglePlay]);
+  const shortcutHandlers = useMemo(
+    () => ({
+      dismissHint,
+      togglePalette: () => setPaletteOpen((prev) => !prev),
+      openPalette: () => setPaletteOpen(true),
+      togglePlay: handleTogglePlay,
+      toggleDock: handleToggleCollapse,
+      closeTour: () => setTourOpen(false),
+      closeChallenges: () => setChallengesOpen(false),
+      focusOverview: () => handleFocusBody(null),
+      cycleBody: handleCycleBody,
+    }),
+    [
+      dismissHint,
+      handleCycleBody,
+      handleFocusBody,
+      handleToggleCollapse,
+      handleTogglePlay,
+      setChallengesOpen,
+      setPaletteOpen,
+      setTourOpen,
+    ],
+  );
+  useOrreryShortcuts(stateRef, shortcutHandlers);
 
   return (
     <main
@@ -826,7 +747,7 @@ export default function App() {
         </p>
       </header>
 
-      {/* Top-Right Compact Action Cluster: Search + SettingsPopover (ID|EN + Reduce Motion) */}
+      {/* Top-Right Compact Action Cluster */}
       <div
         ref={topRightRef}
         className="pointer-events-none fixed top-4 right-3 sm:right-4 md:right-6 z-30 flex flex-col items-end gap-1.5"
@@ -854,10 +775,10 @@ export default function App() {
             onChangeHzMode={handleChangeHzMode}
             completedChallenges={completedChallenges.length}
             totalChallenges={CHALLENGES.length}
-            onOpenCompare={handleOpenCompare}
-            onOpenTrueScale={handleOpenTrueScale}
-            onOpenTour={handleOpenTour}
-            onOpenChallenges={handleOpenChallenges}
+            onOpenCompare={openCompare}
+            onOpenTrueScale={openTrueScale}
+            onOpenTour={openTour}
+            onOpenChallenges={openChallenges}
           />
 
           <ShareMenu
@@ -968,45 +889,59 @@ export default function App() {
         onSelectResult={handleSelectSearchResult}
       />
 
-      {/* Educational overlays & modals */}
-      <CompareModal
-        open={compareOpen}
-        systems={STAR_SYSTEMS}
-        onClose={() => setCompareOpen(false)}
-        onCrossSystemCompare={handleMarkCrossCompare}
-      />
+      {/* Lazy-loaded educational overlays & modals */}
+      {compareOpen && (
+        <Suspense fallback={null}>
+          <CompareModal
+            open={compareOpen}
+            systems={STAR_SYSTEMS}
+            onClose={() => setCompareOpen(false)}
+            onCrossSystemCompare={handleMarkCrossCompare}
+          />
+        </Suspense>
+      )}
 
-      <TrueScaleOverlay
-        open={scaleOpen}
-        systems={STAR_SYSTEMS}
-        onClose={() => setScaleOpen(false)}
-        onInspectTrappistComparison={handleMarkTrueScale}
-      />
+      {scaleOpen && (
+        <Suspense fallback={null}>
+          <TrueScaleOverlay
+            open={scaleOpen}
+            systems={STAR_SYSTEMS}
+            onClose={() => setScaleOpen(false)}
+            onInspectTrappistComparison={handleMarkTrueScale}
+          />
+        </Suspense>
+      )}
 
-      <GuidedTour
-        open={tourOpen}
-        activeTourId={activeTourId}
-        stepIndex={tourStepIndex}
-        onSelectTour={handleSelectTour}
-        onStepChange={handleTourStepChange}
-        onNavigateStep={handleNavigateTourStep}
-        onFinish={handleFinishTour}
-        onClose={() => setTourOpen(false)}
-      />
+      {tourOpen && (
+        <Suspense fallback={null}>
+          <GuidedTour
+            open={tourOpen}
+            activeTourId={activeTourId}
+            stepIndex={tourStepIndex}
+            onSelectTour={selectTour}
+            onStepChange={changeTourStep}
+            onNavigateStep={handleNavigateTourStep}
+            onFinish={handleFinishTour}
+            onClose={() => setTourOpen(false)}
+          />
+        </Suspense>
+      )}
 
-      <MiniChallenge
-        open={challengesOpen}
-        systems={STAR_SYSTEMS}
-        systemId={systemId}
-        selectedBodyId={selectedBodyId}
-        openedTrueScale={openedTrueScale}
-        openedCompareCrossSystem={openedCompareCrossSystem}
-        completedIds={completedChallenges}
-        onComplete={handleCompleteChallenges}
-        onReset={handleResetChallenges}
-        onClose={() => setChallengesOpen(false)}
-        onJumpSystem={handleSelectSystem}
-      />
+      <Suspense fallback={null}>
+        <MiniChallenge
+          open={challengesOpen}
+          systems={STAR_SYSTEMS}
+          systemId={systemId}
+          selectedBodyId={selectedBodyId}
+          openedTrueScale={openedTrueScale}
+          openedCompareCrossSystem={openedCompareCrossSystem}
+          completedIds={completedChallenges}
+          onComplete={handleCompleteChallenges}
+          onReset={handleResetChallenges}
+          onClose={() => setChallengesOpen(false)}
+          onJumpSystem={handleSelectSystem}
+        />
+      </Suspense>
 
       {/* WebGL context-loss fallback */}
       {contextLost && (
